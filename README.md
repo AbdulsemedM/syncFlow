@@ -1,9 +1,9 @@
-# SyncFlow
+# SyncLane
 
 > Offline-first synchronization for Flutter. Keep your database. Keep your
 > backend. Sync reliably.
 
-SyncFlow is a modular synchronization engine. It records local mutations as
+SyncLane is a modular synchronization engine. It records local mutations as
 durable operations and delivers them to an existing REST backend with leases,
 retries, dependency ordering and explicit conflict handling. You keep your
 current database, HTTP client and state management.
@@ -14,12 +14,12 @@ current database, HTTP client and state management.
 
 | Package | Purpose | Status |
 | --- | --- | --- |
-| [`syncflow`](packages/syncflow) | Pure Dart core: operation model, state machine, queue, contracts | In progress |
-| [`syncflow_test`](packages/syncflow_test) | In-memory storage, fake clock, ID generator, storage contract tests | In progress |
-| [`syncflow_drift`](packages/syncflow_drift) | Drift persistence and transactional outbox | In progress |
-| [`syncflow_dio`](packages/syncflow_dio) | Dio REST transport | In progress |
-| [`syncflow_flutter`](packages/syncflow_flutter) | Lifecycle and connectivity triggers, sync status | In progress |
-| [`syncflow_inspector`](packages/syncflow_inspector) | Developer diagnostics UI, redacted exports | In progress |
+| [`synclane`](packages/synclane) | Pure Dart core: operation model, state machine, queue, contracts | In progress |
+| [`synclane_test`](packages/synclane_test) | In-memory storage, fake clock, ID generator, storage contract tests | In progress |
+| [`synclane_drift`](packages/synclane_drift) | Drift persistence and transactional outbox | In progress |
+| [`synclane_dio`](packages/synclane_dio) | Dio REST transport | In progress |
+| [`synclane_flutter`](packages/synclane_flutter) | Lifecycle and connectivity triggers, sync status | In progress |
+| [`synclane_inspector`](packages/synclane_inspector) | Developer diagnostics UI, redacted exports | In progress |
 
 ## Build plan
 
@@ -47,20 +47,20 @@ analysis and tests.
 
 ## Development
 
-The core packages require Dart 3.6 or later; `syncflow_flutter` and
-`syncflow_inspector` require Flutter 3.27 or later. This repository is a
+The core packages require Dart 3.6 or later; `synclane_flutter` and
+`synclane_inspector` require Flutter 3.27 or later. This repository is a
 [Pub workspace](https://dart.dev/tools/pub/workspaces).
 
 ```sh
 flutter pub get                  # resolve the whole workspace (it contains a Flutter package)
 dart analyze --fatal-infos       # static analysis
 dart format .                    # format
-(cd packages/syncflow && dart test)
-(cd packages/syncflow_test && dart test)
-(cd packages/syncflow_drift && dart test)   # needs SQLite (libsqlite3-dev on Linux)
-(cd packages/syncflow_dio && dart test)
-(cd packages/syncflow_flutter && flutter test)
-(cd packages/syncflow_inspector && flutter test)
+(cd packages/synclane && dart test)
+(cd packages/synclane_test && dart test)
+(cd packages/synclane_drift && dart test)   # needs SQLite (libsqlite3-dev on Linux)
+(cd packages/synclane_dio && dart test)
+(cd packages/synclane_flutter && flutter test)
+(cd packages/synclane_inspector && flutter test)
 ```
 
 ## Documentation
@@ -69,10 +69,10 @@ dart format .                    # format
 - [Execution engine](docs/architecture/execution-engine.md)
 - [Entities and dependencies](docs/architecture/entities-and-dependencies.md)
 - [Conflicts and pull](docs/architecture/conflicts-and-pull.md)
-- [Drift adapter and transactional outbox](packages/syncflow_drift/README.md)
-- [Dio transport](packages/syncflow_dio/README.md)
-- [Flutter integration](packages/syncflow_flutter/README.md)
-- [Inspector](packages/syncflow_inspector/README.md)
+- [Drift adapter and transactional outbox](packages/synclane_drift/README.md)
+- [Dio transport](packages/synclane_dio/README.md)
+- [Flutter integration](packages/synclane_flutter/README.md)
+- [Inspector](packages/synclane_inspector/README.md)
 - [Architecture decision records](docs/architecture/decisions/)
 
 ## License

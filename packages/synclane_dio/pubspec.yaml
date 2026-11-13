@@ -1,0 +1,20 @@
+name: synclane_dio
+description: >-
+  Dio REST transport for SyncLane: idempotency headers, per-account
+  authentication with token refresh, timeouts, cancellation and safe error
+  mapping.
+version: 0.7.0-dev.1
+repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane_dio
+issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+
+environment:
+  sdk: ^3.6.0
+
+resolution: workspace
+
+dependencies:
+  synclane: ^0.7.0-dev.1
+  dio: ^5.11.1
+dev_dependencies:
+  test: ^1.25.0
+  synclane_test: ^0.7.0-dev.1
