@@ -93,7 +93,7 @@ jobs:
         run: flutter pub publish --dry-run
 
   publish:
-    name: Publish ${{ needs.verify.outputs.package }}
+    name: Publish
     needs: verify
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
