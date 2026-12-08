@@ -1,0 +1,116 @@
+name: Publish
+
+# Publishes one package to pub.dev when its release tag is pushed:
+#   git tag -a synclane_drift-v1.0.2 -m "synclane_drift 1.0.2"
+#   git push origin synclane_drift-v1.0.2
+# Use tool/release.sh to release several packages in dependency order.
+#
+# Authentication uses GitHub's OIDC token; no secrets are stored. Each
+# package must enable publishing from GitHub Actions on its pub.dev admin
+# page, with the tag pattern `<package>-v{{version}}`.
+
+on:
+  push:
+    tags:
+      - 'synclane-v[0-9]+.[0-9]+.[0-9]+*'
+      - 'synclane_[a-z]+-v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to check with a publish dry run
+        required: true
+        type: choice
+        options:
+          - synclane
+          - synclane_test
+          - synclane_drift
+          - synclane_dio
+          - synclane_flutter
+          - synclane_inspector
+  pull_request:
+    paths:
+      - .github/workflows/publish.yml
+
+jobs:
+  verify:
+    name: Verify ${{ github.ref_type == 'tag' && github.ref_name || 'dry run' }}
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.target.outputs.package }}
+      directory: ${{ steps.target.outputs.directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve the package
+        id: target
+        env:
+          # On pull requests, check the hardest case: a Flutter package.
+          PACKAGE_INPUT: ${{ inputs.package || 'synclane_flutter' }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            package="${GITHUB_REF_NAME%-v*}"
+            version="${GITHUB_REF_NAME##*-v}"
+          else
+            package="$PACKAGE_INPUT"
+            version=""
+          fi
+          directory="packages/$package"
+          pubspec="$directory/pubspec.yaml"
+          if [ ! -f "$pubspec" ]; then
+            echo "::error::No package named $package."
+            exit 1
+          fi
+          if grep -q '^publish_to: *none' "$pubspec"; then
+            echo "::error::$package is not published."
+            exit 1
+          fi
+          actual="$(sed -n 's/^version: *//p' "$pubspec")"
+          if [ -n "$version" ] && [ "$version" != "$actual" ]; then
+            echo "::error::Tag version $version does not match $pubspec ($actual)."
+            exit 1
+          fi
+          echo "Package $package $actual"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Install SQLite
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: dart analyze --fatal-infos ${{ steps.target.outputs.directory }}
+      - name: Test
+        working-directory: ${{ steps.target.outputs.directory }}
+        run: |
+          if grep -q "sdk: flutter" pubspec.yaml; then
+            flutter test
+          else
+            dart test
+          fi
+      - name: Publish dry run
+        working-directory: ${{ steps.target.outputs.directory }}
+        run: flutter pub publish --dry-run
+
+  publish:
+    name: Publish
+    needs: verify
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    permissions:
+      contents: read
+      id-token: write # exchanged for a short-lived pub.dev token
+    steps:
+      - uses: actions/checkout@v4
+      # Configures the pub.dev token from the OIDC token. Runs before
+      # Flutter, whose `dart` then reads the same credentials.
+      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Publish
+        working-directory: ${{ needs.verify.outputs.directory }}
+        run: flutter pub publish --force
