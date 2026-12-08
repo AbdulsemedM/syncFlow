@@ -48,7 +48,7 @@ void main() {
         'synclane_metadata',
         'synclane_operations',
       ]);
-      expect(DriftSyncStorage.schemaVersion, 4);
+      expect(DriftSyncStorage.schemaVersion, 5);
     });
 
     test('upgrades a version 1 database to the latest, preserving pending work',
@@ -70,6 +70,9 @@ void main() {
       await database.customStatement('DROP TABLE synclane_id_mappings');
       await database.customStatement('DROP TABLE synclane_conflicts');
       await database.customStatement(
+        'DROP INDEX synclane_operations_finished',
+      );
+      await database.customStatement(
         "UPDATE synclane_metadata SET value = '1' "
         "WHERE key = 'schema_version'",
       );
@@ -82,7 +85,7 @@ void main() {
             "SELECT value FROM synclane_metadata WHERE key = 'schema_version'",
           )
           .getSingle();
-      expect(version.read<String>('value'), '4');
+      expect(version.read<String>('value'), '5');
       expect(
         (await upgraded.getOperation('pending-1'))!.payload,
         {'name': 'Ada'},
@@ -120,10 +123,11 @@ void main() {
       final index = await database
           .customSelect(
             "SELECT name FROM sqlite_master WHERE type = 'index' "
-            "AND name = 'synclane_id_mappings_server'",
+            "AND name IN ('synclane_id_mappings_server', "
+            "'synclane_operations_finished')",
           )
           .get();
-      expect(index, hasLength(1));
+      expect(index, hasLength(2));
     });
 
     test('records its schema version and initializes idempotently', () async {

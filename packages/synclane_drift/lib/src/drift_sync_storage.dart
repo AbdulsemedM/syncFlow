@@ -32,7 +32,7 @@ import 'sync_lane_database.dart';
 /// [DriftSyncStorage.separate] stores metadata in a database of its own. This
 /// is simpler to wire up but cannot be atomic with your data: a crash between
 /// your write and `enqueue` can lose or orphan one of them.
-final class DriftSyncStorage implements SyncStorage {
+final class DriftSyncStorage implements SyncStorage, SyncStorageCompaction {
   /// Stores SyncLane metadata in [database], typically the application's own
   /// database.
   ///
@@ -416,6 +416,31 @@ final class DriftSyncStorage implements SyncStorage {
           updateKind: UpdateKind.delete,
         );
       });
+
+  @override
+  Future<int> deleteFinishedOperations({
+    required DateTime finishedBefore,
+    required int limit,
+  }) {
+    if (limit < 1) {
+      throw ArgumentError.value(limit, 'limit', 'must be positive');
+    }
+    return _run(
+      () => _db.customUpdate(
+        'DELETE FROM $operationsTable WHERE seq IN ('
+        'SELECT seq FROM $operationsTable '
+        'WHERE status IN (?, ?) AND updated_at < ? '
+        'ORDER BY updated_at LIMIT ?)',
+        variables: [
+          Variable<String>(SyncOperationStatus.acknowledged.name),
+          Variable<String>(SyncOperationStatus.cancelled.name),
+          Variable<int>(_micros(finishedBefore)),
+          Variable<int>(limit),
+        ],
+        updateKind: UpdateKind.delete,
+      ),
+    );
+  }
 
   @override
   Future<SyncOperation?> acquireLease({

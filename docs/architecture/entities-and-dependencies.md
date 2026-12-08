@@ -64,7 +64,7 @@ Before sending an operation, the engine checks each dependency:
 | --- | --- |
 | `acknowledged` | satisfied |
 | `cancelled` | satisfied: discarded work no longer blocks anything |
-| missing | satisfied: acknowledged history may be compacted |
+| missing | satisfied: finished operations are deleted after their retention period |
 | `rejected` | **the dependent is rejected** with category `dependency`, without being sent |
 | anything else | waiting: counted as `blocked` in the run result |
 

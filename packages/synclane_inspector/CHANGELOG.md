@@ -1,3 +1,8 @@
+## 1.0.1
+
+- README: the "Completed" list shows recent history only, since the engine now
+  deletes finished operations after a retention period (synclane 1.1.0).
+
 ## 1.0.0
 
 - **Stable release**, aligned with `synclane` 1.0.0.

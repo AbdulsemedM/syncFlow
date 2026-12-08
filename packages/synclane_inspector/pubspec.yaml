@@ -2,7 +2,7 @@ name: synclane_inspector
 description: >-
   Developer diagnostics for SyncLane: queue statistics, operation details,
   conflict inspection, an event timeline and redacted diagnostic exports.
-version: 1.0.0
+version: 1.0.1
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_inspector
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 

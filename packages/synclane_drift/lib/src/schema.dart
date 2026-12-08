@@ -112,6 +112,11 @@ CREATE TABLE $conflictsTable (
     'CREATE INDEX synclane_id_mappings_server '
         'ON $idMappingsTable (account_id, entity_name, server_id)',
   ],
+  // 4 -> 5: deleting finished operations, oldest first.
+  [
+    'CREATE INDEX synclane_operations_finished '
+        'ON $operationsTable (status, updated_at)',
+  ],
 ];
 
 /// The schema version this build of the adapter writes.

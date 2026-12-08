@@ -102,5 +102,6 @@ sensitive**. Share exports only through channels approved for user data.
   and are lost when the app exits; the queue itself is read from storage.
 - **"Last successful sync" is per session.** It is observed since `start()`,
   not persisted.
-- **Acknowledged operations are kept until you delete them.** The
-  "Completed" list grows with them; SyncLane does not compact them yet.
+- **"Completed" shows recent history only.** The engine deletes finished
+  operations after `SyncEngineConfig.finishedOperationRetention` (7 days by
+  default), so older ones no longer appear.

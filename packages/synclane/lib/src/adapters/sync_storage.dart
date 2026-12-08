@@ -200,3 +200,23 @@ abstract interface class SyncStorage {
   /// Releases resources. The storage must not be used afterwards.
   Future<void> close();
 }
+
+/// An optional [SyncStorage] capability: deleting finished operations in bulk.
+///
+/// `SyncEngine` deletes finished operations after a retention period (see
+/// `SyncEngineConfig.finishedOperationRetention`). A storage implementing this
+/// interface does it in one efficient query; any other storage is cleaned up
+/// through [SyncStorage.listOperations] and [SyncStorage.deleteOperation].
+abstract interface class SyncStorageCompaction {
+  /// Deletes up to [limit] finished operations, of every account, whose
+  /// `updatedAt` is before [finishedBefore], oldest first. Returns how many
+  /// were deleted.
+  ///
+  /// Finished means [SyncOperationStatus.acknowledged] or
+  /// [SyncOperationStatus.cancelled]. Other operations are never deleted:
+  /// rejected and conflicted ones can still be retried or resolved.
+  Future<int> deleteFinishedOperations({
+    required DateTime finishedBefore,
+    required int limit,
+  });
+}

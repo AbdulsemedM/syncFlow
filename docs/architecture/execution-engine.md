@@ -49,7 +49,11 @@ Guarantees:
      being sent, which can cascade to its own dependents.
    - Deliver the rest with at most `maxConcurrentOperations` in flight.
    - Before each operation, re-check the account, pause and close state.
-4. Emit `SyncRunCompleted` with a `SyncRunResult`.
+4. Pull remote changes, if the push phase wasn't interrupted (see
+   [conflicts and pull](conflicts-and-pull.md)).
+5. Delete finished operations past their retention period (see
+   [housekeeping](#housekeeping)).
+6. Emit `SyncRunCompleted` with a `SyncRunResult`.
 
 An operation is attempted **at most once per run**, so a run always terminates,
 even with zero-delay retries. Overlapping `syncNow()` calls are merged: callers
@@ -81,9 +85,27 @@ replaces the computed delay (no jitter), capped at `maxRetryAfter`.
 `maxAttempts` defaults to unlimited, because offline-first devices may be
 offline for days.
 
+## Housekeeping
+
+Finished operations (`acknowledged` or `cancelled`) are deleted once their last
+change is older than `SyncEngineConfig.finishedOperationRetention` (7 days by
+default), at the end of every run, at most `compactionBatchSize` (500) per run,
+oldest first. `engine.compactFinishedOperations()` does the same on demand, for
+example from a background task.
+
+- **Never deleted automatically:** `rejected` and `conflict` operations, which
+  can still be retried or resolved, and anything unfinished.
+- **Safe for what remains:** a deleted prerequisite counts as satisfied, and ID
+  mappings are kept, so later operations still go to the server's ID.
+- **Storage support:** storages implementing `SyncStorageCompaction` (the
+  Drift and in-memory storages) delete in one query, across all accounts.
+  Others are cleaned up through `listOperations` and `deleteOperation`, for the
+  active account.
+- **Opting out:** `finishedOperationRetention: null` keeps everything.
+
 ## Known limitations
 
-- Acknowledgement metadata (such as the server version) is available in
-  `OperationAcknowledged` but is not persisted on the operation.
+- Acknowledgement metadata (server ID, version, response data) reaches the
+  entity adapter's `applyAcknowledgement`, but is not stored on the operation.
 - A `conflict` dependency keeps its dependents waiting until the conflict is
   resolved (see [conflicts and pull](conflicts-and-pull.md)).

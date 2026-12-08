@@ -12,7 +12,7 @@ resolution: workspace
 dev_dependencies:
   dio: ^5.11.1
   drift: ^2.31.0
-  synclane: ^1.0.0
+  synclane: ^1.1.0
   synclane_dio: ^1.0.0
-  synclane_drift: ^1.0.0
+  synclane_drift: ^1.1.0
   test: ^1.25.0
