@@ -66,6 +66,26 @@ dart format .                    # format
 (cd packages/synclane_e2e && dart test)      # needs SQLite
 ```
 
+## Releasing
+
+Packages are published to pub.dev by the [Publish workflow](.github/workflows/publish.yml)
+when a tag `<package>-v<version>` is pushed, for example `synclane_drift-v1.0.2`.
+It checks that the tag matches the pubspec version, analyzes and tests the
+package, then publishes it with a short-lived token from GitHub (no stored
+secrets).
+
+1. Bump `version` in the package's `pubspec.yaml` (and in dependents'
+   constraints if needed), and add a `CHANGELOG.md` entry.
+2. Merge to `main`.
+3. Run `tool/release.sh` from an up-to-date `main`. It tags every package whose
+   version isn't tagged yet, in dependency order, one at a time, and waits for
+   each publish. `tool/release.sh synclane_drift` releases one package;
+   `--dry-run` only lists the tags.
+
+Push tags one at a time (the script does): GitHub starts no workflow when more
+than three tags are pushed at once. To check a package without publishing,
+run the workflow manually from the Actions tab.
+
 ## Documentation
 
 - [Operation lifecycle and initial contracts](docs/architecture/operation-lifecycle.md)
