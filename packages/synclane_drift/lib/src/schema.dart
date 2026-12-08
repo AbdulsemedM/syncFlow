@@ -107,6 +107,11 @@ CREATE TABLE $conflictsTable (
     'CREATE INDEX synclane_conflicts_account '
         'ON $conflictsTable (account_id, detected_at)',
   ],
+  // 3 -> 4: reverse lookup from a server ID to its local ID.
+  [
+    'CREATE INDEX synclane_id_mappings_server '
+        'ON $idMappingsTable (account_id, entity_name, server_id)',
+  ],
 ];
 
 /// The schema version this build of the adapter writes.

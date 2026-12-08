@@ -791,6 +791,33 @@ void runSyncStorageContractTests(
         expect(await resolve('tmp-2'), isNull);
       });
 
+      test('resolve a server ID back to its local ID', () async {
+        Future<String?> local(
+          String serverId, {
+          String accountId = 'account-a',
+          String entityName = 'customers',
+        }) =>
+            storage.resolveLocalId(
+              accountId: accountId,
+              entityName: entityName,
+              serverId: serverId,
+            );
+
+        expect(await local('srv-1'), isNull);
+        await storage.saveIdMapping(mapping('tmp-1', 'srv-1'));
+        await storage.saveIdMapping(
+          mapping('tmp-b', 'srv-1', accountId: 'account-b'),
+        );
+        await storage.saveIdMapping(
+          mapping('tmp-o', 'srv-1', entityName: 'orders'),
+        );
+
+        expect(await local('srv-1'), 'tmp-1');
+        expect(await local('srv-1', accountId: 'account-b'), 'tmp-b');
+        expect(await local('srv-1', entityName: 'orders'), 'tmp-o');
+        expect(await local('srv-2'), isNull);
+      });
+
       test('are rolled back with a failed transaction', () async {
         await expectLater(
           storage.runInTransaction<void>(() async {

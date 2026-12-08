@@ -1,3 +1,27 @@
+## 1.0.0
+
+- **Stable release.**
+- **Breaking:** `SyncEntityAdapter` is now an `abstract class`; extend it.
+  Only `applyRemoteChanges` is required.
+- **Breaking:** `SyncStorage.resolveLocalId` added (server ID to local ID).
+- `SyncEntityAdapter.applyAcknowledgement` receives a `SyncAcknowledgement`
+  (server ID, version, response data) in the same transaction as the
+  acknowledgement. Use it to re-key rows and store versions. If it throws, the
+  operation is delivered again later.
+- `SyncEntityAdapter.completeFullResync` runs once a full resync has applied
+  every page.
+- Fixed: an operation now waits for the unfinished create of every entity its
+  `references` point to. It used to be sent with the temporary ID and rejected.
+- Fixed: after an edit is acknowledged, edits queued after it for the same
+  entity move to the new version. Consecutive offline edits used to conflict
+  with each other, and server-wins resolution discarded all but the first.
+- Fixed: the local and server IDs of one entity are treated as one entity when
+  ordering operations and when flagging pulled changes with pending local
+  edits.
+- `OperationQueue.changes` reports enqueued, re-queued and cancelled
+  operations.
+- README rewritten for the current feature set.
+
 ## 0.7.0-dev.2
 
 - Repository and issue tracker links point to the renamed `synclane` repository.

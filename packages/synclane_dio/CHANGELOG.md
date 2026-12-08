@@ -1,3 +1,8 @@
+## 1.0.0
+
+- **Stable release**, aligned with `synclane` 1.0.0.
+- README: the lease duration is set through `SyncEngineConfig`.
+
 ## 0.7.0-dev.2
 
 - Added an example delivering to a local HTTP server, with a token refresh after a 401.

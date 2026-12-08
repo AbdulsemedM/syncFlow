@@ -1,3 +1,7 @@
+## 1.0.0
+
+- **Stable release**, aligned with `synclane` 1.0.0.
+
 ## 0.7.0-dev.2
 
 - Added an example app that opens the inspector from a debug button.

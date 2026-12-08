@@ -8,18 +8,20 @@ durable operations and delivers them to an existing REST backend with leases,
 retries, dependency ordering and explicit conflict handling. You keep your
 current database, HTTP client and state management.
 
-**Status:** early development (`0.7.0-dev.2`). Not ready for production use.
+**Status:** stable (`1.0.0`). Delivery is at-least-once: your backend must
+deduplicate on the idempotency key (see [synclane](packages/synclane)).
 
 ## Packages
 
 | Package | Purpose | Status |
 | --- | --- | --- |
-| [`synclane`](packages/synclane) | Pure Dart core: operation model, state machine, queue, contracts | In progress |
-| [`synclane_test`](packages/synclane_test) | In-memory storage, fake clock, ID generator, storage contract tests | In progress |
-| [`synclane_drift`](packages/synclane_drift) | Drift persistence and transactional outbox | In progress |
-| [`synclane_dio`](packages/synclane_dio) | Dio REST transport | In progress |
-| [`synclane_flutter`](packages/synclane_flutter) | Lifecycle and connectivity triggers, sync status | In progress |
-| [`synclane_inspector`](packages/synclane_inspector) | Developer diagnostics UI, redacted exports | In progress |
+| [`synclane`](packages/synclane) | Pure Dart core: operation model, state machine, queue, contracts | Stable |
+| [`synclane_test`](packages/synclane_test) | In-memory storage, fake clock, ID generator, storage contract tests | Stable |
+| [`synclane_drift`](packages/synclane_drift) | Drift persistence and transactional outbox | Stable |
+| [`synclane_dio`](packages/synclane_dio) | Dio REST transport | Stable |
+| [`synclane_flutter`](packages/synclane_flutter) | Lifecycle and connectivity triggers, sync status | Stable |
+| [`synclane_inspector`](packages/synclane_inspector) | Developer diagnostics UI, redacted exports | Stable |
+| [`synclane_e2e`](packages/synclane_e2e) | End-to-end tests against a real HTTP backend (not published) | Internal |
 
 ## Build plan
 
@@ -61,6 +63,7 @@ dart format .                    # format
 (cd packages/synclane_dio && dart test)
 (cd packages/synclane_flutter && flutter test)
 (cd packages/synclane_inspector && flutter test)
+(cd packages/synclane_e2e && dart test)      # needs SQLite
 ```
 
 ## Documentation

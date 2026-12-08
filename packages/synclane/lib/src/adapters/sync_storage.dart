@@ -124,6 +124,16 @@ abstract interface class SyncStorage {
     required String localId,
   });
 
+  /// Returns the local ID that was mapped to [serverId], or `null` if none.
+  ///
+  /// The inverse of [resolveServerId]. Used to keep the local and server IDs of
+  /// one entity in a single operation chain.
+  Future<String?> resolveLocalId({
+    required String accountId,
+    required String entityName,
+    required String serverId,
+  });
+
   /// Stores [conflict], replacing any conflict for the same operation.
   Future<void> saveConflict(SyncConflict conflict);
 

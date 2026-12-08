@@ -297,6 +297,26 @@ final class DriftSyncStorage implements SyncStorage {
       });
 
   @override
+  Future<String?> resolveLocalId({
+    required String accountId,
+    required String entityName,
+    required String serverId,
+  }) =>
+      _run(() async {
+        final row = await _db.customSelect(
+          'SELECT local_id FROM $idMappingsTable '
+          'WHERE account_id = ? AND entity_name = ? AND server_id = ? '
+          'ORDER BY created_at DESC LIMIT 1',
+          variables: [
+            Variable<String>(accountId),
+            Variable<String>(entityName),
+            Variable<String>(serverId),
+          ],
+        ).getSingleOrNull();
+        return row?.read<String>('local_id');
+      });
+
+  @override
   Future<void> saveConflict(SyncConflict conflict) => _run(() async {
         final data = conflict.remoteData;
         await _db.customInsert(

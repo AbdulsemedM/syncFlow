@@ -1,3 +1,9 @@
+## 1.0.0
+
+- **Stable release**, aligned with `synclane` 1.0.0.
+- `DriftSyncStorage.resolveLocalId`. Schema version 4 adds an index on the
+  server ID of ID mappings; existing databases are migrated on `initialize`.
+
 ## 0.7.0-dev.2
 
 - Added an example of the transactional outbox, including a rolled-back write.

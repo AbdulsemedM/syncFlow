@@ -214,6 +214,24 @@ final class InMemorySyncStorage implements SyncStorage {
       _guard(() async => _idMappings[(accountId, entityName, localId)]);
 
   @override
+  Future<String?> resolveLocalId({
+    required String accountId,
+    required String entityName,
+    required String serverId,
+  }) =>
+      _guard(() async {
+        for (final MapEntry(key: (account, entity, localId), value: mapped)
+            in _idMappings.entries) {
+          if (account == accountId &&
+              entity == entityName &&
+              mapped == serverId) {
+            return localId;
+          }
+        }
+        return null;
+      });
+
+  @override
   Future<void> saveConflict(SyncConflict conflict) => _guard(() async {
         _conflicts[conflict.operationId] = conflict;
       });

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import '../adapters/sync_storage.dart';
 import '../models/exceptions.dart';
 import '../models/sync_error.dart';
 import '../utils/clock.dart';
 import '../utils/id_generator.dart';
+import 'entity_chain.dart';
 import 'operation.dart';
 import 'operation_status.dart';
 import 'sync_mutation.dart';
@@ -30,6 +33,15 @@ final class OperationQueue {
   final SyncStorage _storage;
   final Clock _clock;
   final IdGenerator _ids;
+  final StreamController<SyncOperation> _changes = StreamController.broadcast();
+
+  /// Operations this queue enqueued, re-queued or cancelled, after each call
+  /// completes. Use it to refresh a pending-changes count.
+  ///
+  /// When the call ran inside your own transaction, the event can arrive
+  /// before that transaction commits (or rolls back); read the queue again
+  /// rather than trusting the event's operation.
+  Stream<SyncOperation> get changes => _changes.stream;
 
   /// Whether operations on the same entity are delivered strictly in order.
   final bool serializeEntityOperations;
@@ -53,13 +65,23 @@ final class OperationQueue {
     SyncMutation mutation, {
     required String accountId,
   }) =>
-      _storage.runInTransaction(() => _enqueue(mutation, accountId));
+      _storage
+          .runInTransaction(() => _enqueue(mutation, accountId))
+          .then(_notify);
+
+  SyncOperation _notify(SyncOperation operation) {
+    _changes.add(operation);
+    return operation;
+  }
 
   Future<SyncOperation> _enqueue(
       SyncMutation mutation, String accountId) async {
     final dependencies = [...mutation.dependencies];
     if (serializeEntityOperations) {
-      final previous = await _storage.findLatestActiveOperation(
+      // Under its local or server ID: the application may have re-keyed its
+      // row when the create was acknowledged.
+      final previous = await findLatestActiveForEntity(
+        _storage,
         accountId: accountId,
         entityName: mutation.entity,
         entityId: mutation.id,
@@ -177,6 +199,9 @@ final class OperationQueue {
           }
         }
         return requeued;
+      }).then((requeued) {
+        requeued.forEach(_notify);
+        return requeued;
       });
 
   /// Cancels the operation with [operationId] and returns the stored result.
@@ -188,8 +213,10 @@ final class OperationQueue {
   Future<SyncOperation> cancel(String operationId) async {
     final operation = await _storage.getOperation(operationId);
     if (operation == null) throw OperationNotFoundException(operationId);
-    return _storage.updateOperation(
-      operation.transitionTo(SyncOperationStatus.cancelled, at: _clock.now()),
+    return _notify(
+      await _storage.updateOperation(
+        operation.transitionTo(SyncOperationStatus.cancelled, at: _clock.now()),
+      ),
     );
   }
 }

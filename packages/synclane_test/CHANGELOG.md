@@ -1,3 +1,10 @@
+## 1.0.0
+
+- **Stable release**, aligned with `synclane` 1.0.0.
+- `InMemorySyncStorage.resolveLocalId`, with a contract test.
+- `InMemoryEntityAdapter` extends `SyncEntityAdapter` and records
+  acknowledgements and completed full resyncs.
+
 ## 0.7.0-dev.2
 
 - Added an example: a retried delivery deduplicated by idempotency key, and the storage contract suite.

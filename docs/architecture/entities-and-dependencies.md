@@ -49,9 +49,16 @@ sent.
 
 ## Dependencies
 
-An operation depends on its explicit `dependencies`, plus (by default) the
-previous unfinished operation for the same entity. Before sending an
-operation, the engine checks each dependency:
+An operation depends on:
+
+- its explicit `dependencies`;
+- (by default) the previous unfinished operation for the same entity, under
+  its local or server ID;
+- the unfinished create of every entity its `references` fields point to,
+  if that create was queued before it. An order referencing `tmp-c1` waits
+  until the customer `tmp-c1` exists on the server.
+
+Before sending an operation, the engine checks each dependency:
 
 | Dependency state | Effect on the dependent |
 | --- | --- |
@@ -95,11 +102,40 @@ From then on, `RestRequestBuilder` resolves IDs when it builds each request:
 Stored operations are not rewritten. Resolution happens at send time, so it
 also covers operations queued after the acknowledgement.
 
-The engine emits `EntityIdAssigned(entityName, localId, serverId)` after the
-mapping is stored. Use it to re-key your local rows if you store server IDs.
-Until all queued operations for the entity have finished, keep enqueuing
-mutations under the local ID. That keeps them in the same per-entity order
-chain, and they are sent to the server ID automatically.
+### Updating your rows
+
+The entity's adapter receives a `SyncAcknowledgement` in
+`applyAcknowledgement`, **in the same transaction as the acknowledgement**:
+
+- `serverId`: the server's ID, for the create and for later operations queued
+  under the same local ID. Re-key your row from `localId`, replacing any row a
+  pull already stored under the server ID (the create's response may have been
+  lost while the pull saw the new entity).
+- `serverVersion`: the entity's version after the operation (`ETag`, or
+  `version` in the body). Store it and send it as the next mutation's
+  `baseVersion`.
+- `data`: the response body, if it is a JSON object.
+
+If the adapter throws, the acknowledgement is rolled back and the operation is
+delivered again later with the same idempotency key.
+
+After re-keying, enqueue under either ID. SyncLane treats the local and server
+IDs of one entity as one entity, so operations stay in order and pulls see
+pending local changes under both. The engine also emits
+`EntityIdAssigned(entityName, localId, serverId)` once the mapping is stored.
+
+### Consecutive edits
+
+When an operation is acknowledged with a version, the unfinished operations
+queued after it for the same entity move to that version, instead of
+conflicting with their own predecessor:
+
+- after a conditional write, those based on the version it started from;
+- after an unconditional write, every conditional one (the write has already
+  replaced the server's state).
+
+Operations without a base version stay unconditional. A change made on the
+server by someone else in between is still detected as a conflict.
 
 ## Storage contract additions
 
