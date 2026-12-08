@@ -2,7 +2,7 @@ name: synclane_drift
 description: >-
   Drift (SQLite) storage adapter for SyncLane: durable operations, atomic
   leases, migrations and a transactional outbox shared with your database.
-version: 1.0.0
+version: 1.0.1
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_drift
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
@@ -13,7 +13,7 @@ resolution: workspace
 
 dependencies:
   synclane: ^1.0.0
-  drift: ^2.31.0
+  drift: ^2.29.0
 dev_dependencies:
   test: ^1.25.0
   synclane_test: ^1.0.0
