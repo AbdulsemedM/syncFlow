@@ -9,6 +9,7 @@ import '../models/sync_checkpoint.dart';
 import '../models/sync_error.dart';
 import '../models/sync_request.dart';
 import '../models/sync_response.dart';
+import '../queue/entity_chain.dart';
 import '../utils/clock.dart';
 import 'remote_change.dart';
 
@@ -150,7 +151,8 @@ final class PullCoordinator {
         changes = [
           for (final change in parsed.changes)
             change.withPendingLocalChanges(
-              await _storage.findLatestActiveOperation(
+              await findLatestActiveForEntity(
+                    _storage,
                     accountId: accountId,
                     entityName: entity.name,
                     entityId: change.entityId,
@@ -168,9 +170,12 @@ final class PullCoordinator {
         );
       }
 
+      // Drained, or the server makes no progress: this is the last page.
+      final last = !hasMore || nextCursor == null || nextCursor == cursor;
       try {
         await _storage.runInTransaction(() async {
           if (changes.isNotEmpty) await adapter.applyRemoteChanges(changes);
+          if (resynced && last) await adapter.completeFullResync();
           if (nextCursor != null && nextCursor != cursor) {
             await _storage.saveCheckpoint(
               SyncCheckpoint(
@@ -205,8 +210,7 @@ final class PullCoordinator {
         ),
       );
 
-      // Stop when drained, or when the server makes no progress.
-      if (!hasMore || nextCursor == null || nextCursor == cursor) break;
+      if (last) break;
       cursor = nextCursor;
     }
     return PullOutcome(applied: applied);

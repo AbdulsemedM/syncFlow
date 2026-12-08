@@ -39,14 +39,16 @@ Future<void> main() async {
   // Lives as long as the app, so it is never closed.
   // ignore: close_sinks
   final online = StreamController<bool>.broadcast();
+  final queue = OperationQueue(storage: storage);
   final sync = SyncLaneFlutter(
     engine: engine,
+    queue: queue, // keeps the pending count live
     connectivity: StreamConnectivitySource(online.stream),
   )..start();
 
   runApp(
     NotesApp(
-      queue: OperationQueue(storage: storage),
+      queue: queue,
       sync: sync,
       setOnline: online.add,
     ),

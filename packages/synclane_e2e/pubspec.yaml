@@ -1,0 +1,18 @@
+name: synclane_e2e
+description: >-
+  End-to-end tests for SyncLane: Drift storage and the Dio transport against a
+  real HTTP backend, with restarts, lost responses, crashes and conflicts.
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+resolution: workspace
+
+dev_dependencies:
+  dio: ^5.11.1
+  drift: ^2.31.0
+  synclane: ^1.0.0
+  synclane_dio: ^1.0.0
+  synclane_drift: ^1.0.0
+  test: ^1.25.0

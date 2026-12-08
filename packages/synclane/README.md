@@ -1,52 +1,123 @@
 # synclane
 
-Pure Dart core of SyncLane, an offline-first synchronization engine.
+Pure Dart core of SyncLane, an offline-first synchronization engine. Keep your
+database. Keep your backend. Sync reliably.
 
-This package has no dependency on Flutter, Drift, Dio or any database. It
-defines:
+Local changes are recorded as durable operations and delivered to your REST
+backend with leases, retries, dependency ordering and explicit conflict
+handling. Remote changes are pulled through a cursor-based feed.
 
-- `SyncOperation`: an immutable, durable unit of synchronization work with a
-  stable ID and idempotency key.
-- `SyncOperationStatus`: the lifecycle state machine. Invalid transitions throw
-  `InvalidStateTransitionException`.
-- `OperationQueue`: records `SyncMutation`s as operations and answers queue
-  queries.
-- `SyncStorage` and `SyncTransport`: the contracts that adapter packages
-  implement.
-- `SyncEngine`: delivers operations with leases, retries (exponential backoff
-  with jitter and `Retry-After`), dependency ordering, account isolation,
-  authentication pause and crash recovery. See
-  [execution-engine.md](../../docs/architecture/execution-engine.md).
+This package has no dependency on Flutter, Drift, Dio or any database. Pair it
+with adapters:
 
-> **Status:** `0.2.0-dev`. There are no production storage or transport
-> adapters yet. A full engine example is in
-> [example/synclane_example.dart](example/synclane_example.dart).
+| Package | Purpose |
+| --- | --- |
+| [`synclane_drift`](https://pub.dev/packages/synclane_drift) | Drift (SQLite) storage with a transactional outbox |
+| [`synclane_dio`](https://pub.dev/packages/synclane_dio) | Dio REST transport |
+| [`synclane_flutter`](https://pub.dev/packages/synclane_flutter) | Lifecycle and connectivity triggers, listenable status |
+| [`synclane_inspector`](https://pub.dev/packages/synclane_inspector) | Developer diagnostics UI |
+| [`synclane_test`](https://pub.dev/packages/synclane_test) | In-memory storage, fakes and the storage contract suite |
 
-## Example
+## Setup
 
 ```dart
-import 'package:synclane/synclane.dart';
-import 'package:synclane_test/synclane_test.dart';
+final entities = SyncEntityRegistry([
+  SyncEntity(
+    name: 'customers',
+    endpoint: const RestEndpoint.crud('/customers'),
+    pull: const PullEndpoint('/customers/changes'),
+    adapter: CustomersAdapter(database), // your local table, see below
+    conflictResolver: ConflictStrategy.serverWins.resolver(),
+  ),
+  SyncEntity(
+    name: 'orders',
+    endpoint: const RestEndpoint.crud('/orders'),
+    references: {'customerId': 'customers'},
+  ),
+]);
 
-Future<void> main() async {
-  final storage = InMemorySyncStorage();
-  await storage.initialize();
+final queue = OperationQueue(storage: storage);
+final engine = SyncEngine(
+  storage: storage, // DriftSyncStorage(database)
+  transport: transport, // DioSyncTransport(dio: dio)
+  entities: entities,
+  requestBuilder: RestRequestBuilder(entities: entities, storage: storage).build,
+  activeAccount: () => auth.currentAccountId,
+);
+await engine.initialize();
+```
 
-  final queue = OperationQueue(storage: storage);
+## Writing
 
-  final operation = await queue.enqueue(
-    SyncMutation.create(
-      entity: 'customers',
-      id: 'customer-123',
-      data: {'name': 'Example Customer'},
-    ),
-    accountId: 'account-a',
+Record each local write and its operation in one transaction:
+
+```dart
+await database.transaction(() async {
+  await database.into(database.customers).insert(customer);
+  await queue.enqueue(
+    SyncMutation.create(entity: 'customers', id: 'tmp-c1', data: customer.toJson()),
+    accountId: accountId,
   );
+});
 
-  final ready = await queue.eligible(accountId: 'account-a');
-  print('${operation.id} queued; ${ready.length} operation(s) ready');
+// Later edits pass the row's version, so the server can detect conflicts.
+await queue.enqueue(
+  SyncMutation.update(
+    entity: 'customers',
+    id: row.id,
+    data: {'name': 'Ada Lovelace'},
+    baseVersion: row.version,
+  ),
+  accountId: accountId,
+);
+
+await engine.syncNow(); // push, then pull
+```
+
+- **Order.** Operations on one entity are delivered in order. An operation
+  also waits for the create of every entity its `references` point to, so an
+  order is never sent with a customer ID the server hasn't seen. If that create
+  is rejected, the order is rejected too, and `queue.retry` re-queues both.
+- **Temporary IDs.** Create offline under a local ID. When the server assigns
+  its own, requests are rewritten to it, both in paths and in `references`
+  fields.
+- **Consecutive edits.** When the server acknowledges an edit, edits queued
+  after it for the same entity move to the version it produced. Edits made
+  offline in a row don't conflict with each other.
+
+## The entity adapter
+
+The adapter connects an entity to your local table. Each method runs in the
+same transaction as SyncLane's own state:
+
+```dart
+class CustomersAdapter extends SyncEntityAdapter {
+  CustomersAdapter(this.db);
+  final AppDatabase db;
+
+  @override
+  Future<void> applyRemoteChanges(List<RemoteChange> changes) async {
+    // Upsert or delete rows. Skip changes with hasPendingLocalChanges:
+    // your own edit will be pushed.
+  }
+
+  @override
+  Future<void> applyAcknowledgement(SyncAcknowledgement ack) async {
+    // For a create with ack.serverId: re-key the row from ack.localId (and
+    // replace any row a pull already stored under ack.serverId).
+    // Store ack.serverVersion on the row, to send as the next baseVersion.
+  }
+
+  @override
+  Future<void> prepareFullResync() async {/* mark rows stale */}
+
+  @override
+  Future<void> completeFullResync() async {/* delete rows still stale */}
 }
 ```
+
+After re-keying, keep enqueuing under either ID: SyncLane treats the local and
+server IDs of one entity as the same entity.
 
 ## Delivery guarantees
 
@@ -54,3 +125,16 @@ Delivery is **at-least-once**. A request can be processed by the server even if
 the response is lost, so the operation is retried with the **same idempotency
 key**. Your backend must deduplicate on that key to prevent duplicate business
 effects.
+
+Conflicts (`409` or `412`) are stored durably and resolved by the entity's
+`conflictResolver`, or manually with `engine.resolveConflict`.
+**Last-write-wins is not a safe default**: write a resolver that applies your
+business rules for anything that matters.
+
+## More
+
+- [Example](example/synclane_example.dart): a complete engine with in-memory
+  storage and a fake backend.
+- [Architecture documentation](https://github.com/AbdulsemedM/synclane/tree/main/docs/architecture):
+  operation lifecycle, execution engine, entities and dependencies, conflicts
+  and pull.

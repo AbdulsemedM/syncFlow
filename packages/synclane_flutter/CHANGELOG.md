@@ -1,3 +1,11 @@
+## 1.0.0
+
+- **Stable release**, aligned with `synclane` 1.0.0.
+- `SyncLaneFlutter(queue: ...)`: status counts update as soon as operations
+  are enqueued, retried or cancelled. Without it they only updated after a sync
+  run, so a pending-changes count read 0 while offline.
+- README documents `queue` and `refreshStatus`; the example passes its queue.
+
 ## 0.7.0-dev.2
 
 - Added an example app with connectivity, status and a sync button.

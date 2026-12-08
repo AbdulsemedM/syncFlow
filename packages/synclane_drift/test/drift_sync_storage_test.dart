@@ -48,7 +48,7 @@ void main() {
         'synclane_metadata',
         'synclane_operations',
       ]);
-      expect(DriftSyncStorage.schemaVersion, 3);
+      expect(DriftSyncStorage.schemaVersion, 4);
     });
 
     test('upgrades a version 1 database to the latest, preserving pending work',
@@ -82,7 +82,7 @@ void main() {
             "SELECT value FROM synclane_metadata WHERE key = 'schema_version'",
           )
           .getSingle();
-      expect(version.read<String>('value'), '3');
+      expect(version.read<String>('value'), '4');
       expect(
         (await upgraded.getOperation('pending-1'))!.payload,
         {'name': 'Ada'},
@@ -109,6 +109,21 @@ void main() {
         ),
         'srv-1',
       );
+      expect(
+        await upgraded.resolveLocalId(
+          accountId: 'account-a',
+          entityName: 'customers',
+          serverId: 'srv-1',
+        ),
+        'tmp-1',
+      );
+      final index = await database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'synclane_id_mappings_server'",
+          )
+          .get();
+      expect(index, hasLength(1));
     });
 
     test('records its schema version and initializes idempotently', () async {
@@ -508,7 +523,7 @@ extension on DriftSyncStorage {
 }
 
 /// Writes remote customers into the application's own `customers` table.
-final class _CustomerTableAdapter implements SyncEntityAdapter {
+final class _CustomerTableAdapter extends SyncEntityAdapter {
   _CustomerTableAdapter(this.database);
 
   final GeneratedDatabase database;

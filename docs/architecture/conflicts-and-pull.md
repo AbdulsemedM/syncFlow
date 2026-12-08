@@ -9,7 +9,7 @@ SyncEntity(
   endpoint: const RestEndpoint.crud('/customers'),
   conflictResolver: ConflictStrategy.serverWins.resolver(),
   pull: const PullEndpoint('/customers/changes'),
-  adapter: CustomersAdapter(database), // implements SyncEntityAdapter
+  adapter: CustomersAdapter(database), // extends SyncEntityAdapter
 )
 ```
 
@@ -113,10 +113,16 @@ overwrite. Pushing before pulling keeps this case rare.
 
 If the server answers with `PullEndpoint.expiredCursorStatus` (default `410`)
 for a stored cursor, the engine emits `FullResyncStarted` and calls
-`adapter.prepareFullResync()`. You can use it to mark local rows as stale, so
-rows missing from the full download can be removed. The entity is then pulled
-from the beginning. This happens at most once per entity and run; a second
-expiry is reported as a failure.
+`adapter.prepareFullResync()`. You can use it to mark local rows as stale.
+The entity is then pulled from the beginning, and rows in the download clear
+their mark. Once the last page is applied, `adapter.completeFullResync()` runs
+in the same transaction: delete the rows still marked stale, which the server
+no longer has.
+
+If the resync stops early (a failure, or `maxPullPagesPerEntity`), the
+completion hook doesn't run and stale rows are kept, never deleted by mistake.
+A full resync happens at most once per entity and run; a second expiry is
+reported as a failure.
 
 ### Failures
 

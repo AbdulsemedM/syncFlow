@@ -52,8 +52,9 @@ final engine = SyncEngine(
 );
 ```
 
-Keep the engine's `leaseDuration` (default 2 minutes) comfortably above
-`defaultTimeout`.
+Keep the engine's lease duration comfortably above `defaultTimeout`. It is
+set with `SyncEngine(config: SyncEngineConfig(leaseDuration: ...))` and
+defaults to 2 minutes.
 
 ## Options
 

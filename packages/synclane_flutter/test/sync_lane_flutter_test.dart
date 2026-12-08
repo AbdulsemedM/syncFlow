@@ -45,9 +45,11 @@ void main() {
     Duration? periodicInterval,
     bool pauseWhenBackgrounded = false,
     bool withConnectivity = false,
+    bool withQueue = false,
   }) =>
       controller = SyncLaneFlutter(
         engine: engine,
+        queue: withQueue ? queue : null,
         connectivity: withConnectivity
             ? StreamConnectivitySource(connectivity.stream)
             : null,
@@ -251,6 +253,37 @@ void main() {
   });
 
   group('status', () {
+    testWidgets('counts changes as soon as they are queued', (tester) async {
+      await setUpEngine();
+      final sync = create(syncOnStart: false, withQueue: true)..start();
+      await tester.pumpAndSettle();
+      expect(sync.status.value.pendingOperations, 0);
+
+      await enqueue('c-1');
+      await enqueue('c-2');
+      await tester.pumpAndSettle();
+      expect(sync.status.value.pendingOperations, 2);
+
+      final pending = await queue.eligible(accountId: 'account-a');
+      await queue.cancel(pending.first.id);
+      await tester.pumpAndSettle();
+      expect(sync.status.value.pendingOperations, 1);
+      await cleanUp();
+    });
+
+    testWidgets('without the queue, counts update only after a run',
+        (tester) async {
+      await setUpEngine();
+      final sync = create(syncOnStart: false)..start();
+      await tester.pumpAndSettle();
+      await enqueue('c-1');
+      await tester.pumpAndSettle();
+      expect(sync.status.value.pendingOperations, 0);
+      await sync.refreshStatus();
+      expect(sync.status.value.pendingOperations, 1);
+      await cleanUp();
+    });
+
     testWidgets('reports syncing, counts and the last result', (tester) async {
       await setUpEngine();
       await enqueue('c-1');

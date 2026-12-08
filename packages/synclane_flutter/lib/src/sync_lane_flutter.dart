@@ -34,6 +34,7 @@ class SyncLaneFlutter {
   /// Creates a controller for [engine].
   SyncLaneFlutter({
     required this.engine,
+    this.queue,
     this.connectivity,
     this.syncOnStart = true,
     this.syncOnResume = true,
@@ -48,6 +49,11 @@ class SyncLaneFlutter {
 
   /// The engine driven by this controller.
   final SyncEngine engine;
+
+  /// The queue your app enqueues through. When given, [status] counts are
+  /// refreshed as soon as operations are enqueued, retried or cancelled;
+  /// otherwise only after each sync run (or a [refreshStatus] call).
+  final OperationQueue? queue;
 
   /// Optional connectivity hints.
   final ConnectivitySource? connectivity;
@@ -80,6 +86,8 @@ class SyncLaneFlutter {
   AppLifecycleListener? _lifecycle;
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<SyncEvent>? _eventSubscription;
+  StreamSubscription<SyncOperation>? _queueSubscription;
+  Timer? _refreshTimer;
   Timer? _debounceTimer;
   Timer? _periodicTimer;
   Timer? _retryTimer;
@@ -111,6 +119,7 @@ class SyncLaneFlutter {
     _connectivitySubscription =
         connectivity?.onConnectivityChanged.listen(_handleConnectivity);
     _eventSubscription = engine.events.listen(_handleEvent);
+    _queueSubscription = queue?.changes.listen((_) => _scheduleRefresh());
     _startPeriodic();
     unawaited(refreshStatus());
     if (syncOnStart) _schedule(SyncTrigger.startup);
@@ -121,6 +130,12 @@ class SyncLaneFlutter {
   /// Returns the run result, or `null` if the engine was closed. Unexpected
   /// errors are recorded in [SyncStatus.lastError] and rethrown.
   Future<SyncRunResult?> syncNow() => _run(SyncTrigger.manual);
+
+  // Merges a burst of queue changes into one count query.
+  void _scheduleRefresh() {
+    if (_disposed || (_refreshTimer?.isActive ?? false)) return;
+    _refreshTimer = Timer(Duration.zero, () => unawaited(refreshStatus()));
+  }
 
   /// Reloads the operation counts from storage.
   Future<void> refreshStatus() async {
@@ -137,12 +152,14 @@ class SyncLaneFlutter {
     _debounceTimer?.cancel();
     _periodicTimer?.cancel();
     _retryTimer?.cancel();
+    _refreshTimer?.cancel();
     _lifecycle?.dispose();
     // Not awaited: a broadcast subscription's cancel() returns a future bound
     // to the root zone, and awaiting it would move the caller out of its zone
     // (for example flutter_test's fake-async zone, hanging later pumps).
     unawaited(_connectivitySubscription?.cancel());
     unawaited(_eventSubscription?.cancel());
+    unawaited(_queueSubscription?.cancel());
     if (_pausedByUs) engine.resume();
     _status.dispose();
   }

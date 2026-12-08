@@ -12,6 +12,7 @@ import '../executor/response_classifier.dart';
 import '../models/exceptions.dart';
 import '../models/sync_error.dart';
 import '../pull/pull_coordinator.dart';
+import '../queue/entity_chain.dart';
 import '../queue/operation.dart';
 import '../queue/operation_status.dart';
 import '../scheduler/retry_policy.dart';
@@ -437,6 +438,10 @@ final class SyncEngine {
   // (discarded work) or no longer exists (compacted history). A rejected
   // dependency can never be satisfied by waiting, so the dependent fails too.
   // Anything else means waiting.
+  //
+  // Besides its explicit dependencies, an operation implicitly depends on the
+  // unfinished create of every entity its `references` point to: sending it
+  // first would hand the server a temporary ID it has never seen.
   Future<_DependencyState> _dependencyState(SyncOperation operation) async {
     var waiting = false;
     for (final dependencyId in operation.dependencies) {
@@ -452,7 +457,42 @@ final class SyncEngine {
           waiting = true;
       }
     }
+    for (final create in await _referencedCreates(operation)) {
+      if (create.status == SyncOperationStatus.rejected) return _Failed(create);
+      waiting = true;
+    }
     return waiting ? const _Waiting() : const _Ready();
+  }
+
+  // The unfinished creates of the entities [operation] references, created
+  // before it (so references can never form a cycle).
+  Future<List<SyncOperation>> _referencedCreates(
+    SyncOperation operation,
+  ) async {
+    final references = _entities?[operation.entityName]?.references;
+    if (references == null || references.isEmpty) return const [];
+    final creates = <SyncOperation>[];
+    for (final MapEntry(key: field, value: entityName) in references.entries) {
+      final ids = switch (operation.payload[field]) {
+        final String id => [id],
+        final List<Object?> list => list.whereType<String>(),
+        _ => const <String>[],
+      };
+      for (final id in ids) {
+        final create = await findUnfinishedCreate(
+          _storage,
+          accountId: operation.accountId,
+          entityName: entityName,
+          entityId: id,
+        );
+        if (create != null &&
+            create.id != operation.id &&
+            !create.createdAt.isAfter(operation.createdAt)) {
+          creates.add(create);
+        }
+      }
+    }
+    return creates;
   }
 
   // Rejects [operation] because [dependency] was rejected. Returns false if
@@ -467,6 +507,11 @@ final class SyncEngine {
       stored = await _storage.updateOperation(
         operation.transitionTo(SyncOperationStatus.rejected, at: now).copyWith(
               clearNextAttemptAt: true,
+              // Record an implicit (reference) dependency, so retrying the
+              // prerequisite re-queues this operation too.
+              dependencies: operation.dependencies.contains(dependency.id)
+                  ? null
+                  : [...operation.dependencies, dependency.id],
               lastError: SyncError(
                 category: SyncErrorCategory.dependency,
                 message: 'Prerequisite operation "${dependency.id}" '

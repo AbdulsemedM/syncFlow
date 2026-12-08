@@ -9,6 +9,7 @@ your UI.
 ```dart
 final sync = SyncLaneFlutter(
   engine: engine,
+  queue: queue, // the OperationQueue you enqueue through: keeps counts live
   connectivity: StreamConnectivitySource(
     Connectivity().onConnectivityChanged.map(
       (results) => !results.contains(ConnectivityResult.none),
@@ -68,6 +69,10 @@ The example uses `connectivity_plus`, but any `Stream<bool>` works.
 - `lastCompletedAt`
 - `lastError` (unexpected failures such as storage errors)
 - `pendingOperations` and `failedOperations` (rejected or in conflict)
+
+With `queue`, the counts update as soon as operations are enqueued, retried or
+cancelled through it. Without it, they update after each sync run; call
+`refreshStatus()` to reload them yourself.
 - `authenticationRequired`
 
 ## Background execution
