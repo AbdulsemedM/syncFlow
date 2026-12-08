@@ -1,3 +1,7 @@
+## 0.7.0-dev.2
+
+- Repository and issue tracker links point to the renamed `synclane` repository.
+
 ## 0.7.0-dev.1
 
 - `SyncEngine.activeAccountId`.

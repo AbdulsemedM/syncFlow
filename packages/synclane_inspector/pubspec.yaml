@@ -2,7 +2,7 @@ name: synclane_inspector
 description: >-
   Developer diagnostics for SyncLane: queue statistics, operation details,
   conflict inspection, an event timeline and redacted diagnostic exports.
-version: 0.7.0-dev.1
+version: 0.7.0-dev.2
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_inspector
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
@@ -15,9 +15,9 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
-  synclane: ^0.7.0-dev.1
+  synclane: ^0.7.0-dev.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  synclane_test: ^0.7.0-dev.1
+  synclane_test: ^0.7.0-dev.2

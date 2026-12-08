@@ -1,3 +1,8 @@
+## 0.7.0-dev.2
+
+- Added an example app with connectivity, status and a sync button.
+- Repository and issue tracker links point to the renamed `synclane` repository.
+
 ## 0.7.0-dev.1
 
 - Version aligned with `synclane` 0.7.0-dev.1.
