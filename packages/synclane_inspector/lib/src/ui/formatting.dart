@@ -1,3 +1,5 @@
+// Deprecated in Flutter 3.47 for package:material_ui, which Flutter 3.27 lacks.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:synclane/synclane.dart';
 
