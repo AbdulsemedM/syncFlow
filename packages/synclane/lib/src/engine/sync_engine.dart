@@ -29,6 +29,8 @@ final class SyncEngineConfig {
     this.batchSize = 50,
     this.pullEnabled = true,
     this.maxPullPagesPerEntity = 100,
+    this.finishedOperationRetention = const Duration(days: 7),
+    this.compactionBatchSize = 500,
   });
 
   /// Maximum number of operations delivered at the same time.
@@ -52,6 +54,16 @@ final class SyncEngineConfig {
   /// Upper bound on pages pulled per entity and run.
   final int maxPullPagesPerEntity;
 
+  /// How long finished operations (acknowledged or cancelled) are kept before
+  /// they are deleted, at the end of each run. `null` keeps them forever.
+  ///
+  /// Rejected and conflicted operations are never deleted automatically. A
+  /// deleted operation counts as satisfied for anything that depended on it.
+  final Duration? finishedOperationRetention;
+
+  /// Upper bound on finished operations deleted per run.
+  final int compactionBatchSize;
+
   void _validate() {
     if (maxConcurrentOperations < 1) {
       throw ArgumentError.value(
@@ -69,6 +81,21 @@ final class SyncEngineConfig {
     }
     if (batchSize < 1) {
       throw ArgumentError.value(batchSize, 'batchSize', 'must be positive');
+    }
+    if (finishedOperationRetention case final retention?
+        when retention.isNegative) {
+      throw ArgumentError.value(
+        retention,
+        'finishedOperationRetention',
+        'must not be negative',
+      );
+    }
+    if (compactionBatchSize < 1) {
+      throw ArgumentError.value(
+        compactionBatchSize,
+        'compactionBatchSize',
+        'must be positive',
+      );
     }
   }
 }
@@ -231,6 +258,59 @@ final class SyncEngine {
   void resumeAuthentication(String accountId) =>
       _authenticationRequired.remove(accountId);
 
+  /// Deletes finished operations (acknowledged or cancelled) older than
+  /// [SyncEngineConfig.finishedOperationRetention], up to
+  /// [SyncEngineConfig.compactionBatchSize] of them, oldest first. Returns how
+  /// many were deleted.
+  ///
+  /// Every run already does this at its end; call it from a background task
+  /// to clean up without syncing. Storages implementing
+  /// [SyncStorageCompaction] clean up every account; others only the active
+  /// one.
+  Future<int> compactFinishedOperations() {
+    _ensureOpen();
+    return _compact();
+  }
+
+  Future<int> _compact() async {
+    final retention = _config.finishedOperationRetention;
+    if (retention == null) return 0;
+    final cutoff = _clock.now().subtract(retention);
+    final limit = _config.compactionBatchSize;
+    final storage = _storage;
+    if (storage is SyncStorageCompaction) {
+      return (storage as SyncStorageCompaction).deleteFinishedOperations(
+        finishedBefore: cutoff,
+        limit: limit,
+      );
+    }
+
+    // Generic fallback through the base contract.
+    final accountId = _activeAccount();
+    if (accountId == null) return 0;
+    const pageSize = 200;
+    final expired = <SyncOperation>[];
+    for (var offset = 0;; offset += pageSize) {
+      final page = await _storage.listOperations(
+        accountId: accountId,
+        limit: pageSize,
+        offset: offset,
+        statuses: const {
+          SyncOperationStatus.acknowledged,
+          SyncOperationStatus.cancelled,
+        },
+      );
+      expired.addAll(page.where((o) => o.updatedAt.isBefore(cutoff)));
+      if (page.length < pageSize) break;
+    }
+    expired.sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+    final victims = expired.take(limit).toList();
+    for (final operation in victims) {
+      await _storage.deleteOperation(operation.id);
+    }
+    return victims.length;
+  }
+
   /// The number of operations of the active account per status, or an empty
   /// map when no account is active.
   Future<Map<SyncOperationStatus, int>> operationCounts() async {
@@ -347,6 +427,8 @@ final class SyncEngine {
       stop = await _pullAll(accountId, stats);
     }
 
+    final compacted = stop == SyncRunStopReason.closed ? 0 : await _compact();
+
     blocked.removeAll(processed);
     final result = SyncRunResult(
       accountId: accountId,
@@ -362,6 +444,7 @@ final class SyncEngine {
       conflictsResolved: stats.conflictsResolved,
       pulledChanges: stats.pulledChanges,
       pullFailures: stats.pullFailures,
+      compactedOperations: compacted,
     );
     _emit(SyncRunCompleted(result: result, at: result.finishedAt));
     return result;

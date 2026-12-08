@@ -131,6 +131,21 @@ Conflicts (`409` or `412`) are stored durably and resolved by the entity's
 **Last-write-wins is not a safe default**: write a resolver that applies your
 business rules for anything that matters.
 
+## Housekeeping
+
+Finished operations (acknowledged or cancelled) are deleted after 7 days, at
+the end of each sync, so the queue doesn't grow forever. Rejected and
+conflicted operations are kept until you deal with them.
+
+```dart
+SyncEngine(
+  // ...
+  config: const SyncEngineConfig(
+    finishedOperationRetention: Duration(days: 30), // or null to keep all
+  ),
+);
+```
+
 ## More
 
 - [Example](example/synclane_example.dart): a complete engine with in-memory

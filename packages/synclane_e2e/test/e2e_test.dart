@@ -96,6 +96,7 @@ class App {
     String path,
     Backend backend, {
     Duration leaseDuration = const Duration(minutes: 2),
+    Duration? retention = const Duration(days: 7),
     String Function()? token,
     bool Function()? refresh,
   }) async {
@@ -141,7 +142,10 @@ class App {
       requestBuilder:
           RestRequestBuilder(entities: entities, storage: storage).build,
       activeAccount: () => account,
-      config: SyncEngineConfig(leaseDuration: leaseDuration),
+      config: SyncEngineConfig(
+        leaseDuration: leaseDuration,
+        finishedOperationRetention: retention,
+      ),
       retryPolicy: ExponentialBackoffRetryPolicy(
         baseDelay: const Duration(milliseconds: 100),
         maxDelay: const Duration(milliseconds: 200),
@@ -237,11 +241,15 @@ void main() {
 
   Future<App> open({
     Duration leaseDuration = const Duration(minutes: 2),
+    Duration? retention = const Duration(days: 7),
     String Function()? token,
     bool Function()? refresh,
   }) async {
     final app = await App.open(dbPath, backend,
-        leaseDuration: leaseDuration, token: token, refresh: refresh);
+        leaseDuration: leaseDuration,
+        retention: retention,
+        token: token,
+        refresh: refresh);
     opened.add(app);
     return app;
   }
@@ -455,5 +463,31 @@ void main() {
     // Retrying the customer re-queues the order with it.
     final requeued = await app.queue.retry(customer.id);
     expect(requeued.map((o) => o.id), [customer.id, order.id]);
+  });
+
+  test('history is compacted without breaking later edits or references',
+      () async {
+    final app = await open(retention: Duration.zero);
+    await app.createCustomer('tmp-c1', 'Ada');
+    final first = await app.engine.syncNow();
+    expect(first.acknowledged, 1);
+    expect(first.compactedOperations, 1);
+    expect(await app.engine.operationCounts(), isEmpty);
+
+    // The create is gone; its ID mapping is not.
+    await app.renameCustomer('srv-1', 'Ada 2');
+    await app.renameCustomer('srv-1', 'Ada 3');
+    await app.createOrder('tmp-o1', 'tmp-c1', 7); // the old local ID
+    final second = await app.engine.syncNow();
+
+    expect(second.acknowledged, 3);
+    expect(second.conflicts, 0);
+    expect(second.compactedOperations, 3);
+    expect(backend.customers['srv-1']!['name'], 'Ada 3');
+    expect(backend.orders.values.single['customerId'], 'srv-1');
+    final size = await app.db
+        .customSelect('SELECT COUNT(*) AS n FROM synclane_operations')
+        .getSingle();
+    expect(size.read<int>('n'), 0);
   });
 }

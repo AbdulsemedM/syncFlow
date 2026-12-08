@@ -1,3 +1,9 @@
+## 1.1.0
+
+- `InMemorySyncStorage` implements `SyncStorageCompaction`.
+- The storage contract suite tests `deleteFinishedOperations` for storages
+  that implement it.
+
 ## 1.0.0
 
 - **Stable release**, aligned with `synclane` 1.0.0.

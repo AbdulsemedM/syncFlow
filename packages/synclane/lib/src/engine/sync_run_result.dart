@@ -36,6 +36,7 @@ final class SyncRunResult {
     this.conflictsResolved = 0,
     this.pulledChanges = 0,
     this.pullFailures = 0,
+    this.compactedOperations = 0,
   })  : startedAt = startedAt.toUtc(),
         finishedAt = finishedAt.toUtc();
 
@@ -79,6 +80,9 @@ final class SyncRunResult {
   /// Entities whose pull failed; their checkpoints are unchanged.
   final int pullFailures;
 
+  /// Finished operations deleted after their retention period.
+  final int compactedOperations;
+
   /// Operations that needed application attention.
   int get failed => rejected + conflicts;
 
@@ -90,5 +94,6 @@ final class SyncRunResult {
       'acknowledged: $acknowledged, retryScheduled: $retryScheduled, '
       'rejected: $rejected, conflicts: $conflicts, leaseLost: $leaseLost, '
       'blocked: $blocked, conflictsResolved: $conflictsResolved, '
-      'pulledChanges: $pulledChanges, pullFailures: $pullFailures)';
+      'pulledChanges: $pulledChanges, pullFailures: $pullFailures, '
+      'compactedOperations: $compactedOperations)';
 }

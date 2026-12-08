@@ -3,7 +3,7 @@ description: >-
   Offline-first synchronization engine core for Dart and Flutter. Durable
   operations, leases, retries and conflict contracts behind pluggable storage
   and transport adapters.
-version: 1.0.0
+version: 1.1.0
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
@@ -13,5 +13,5 @@ environment:
 resolution: workspace
 
 dev_dependencies:
-  synclane_test: ^1.0.0
+  synclane_test: ^1.1.0
   test: ^1.25.0

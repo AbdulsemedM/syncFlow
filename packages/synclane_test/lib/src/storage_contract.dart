@@ -747,6 +747,99 @@ void runSyncStorageContractTests(
       });
     });
 
+    group('finished operation compaction', () {
+      // Only for storages implementing the optional capability.
+      SyncStorageCompaction compaction() => storage as SyncStorageCompaction;
+
+      Future<void> insert(
+        String id,
+        SyncOperationStatus status,
+        Duration age, {
+        String accountId = 'account-a',
+      }) =>
+          storage.insertOperation(
+            buildTestOperation(
+              id: id,
+              status: status,
+              accountId: accountId,
+              createdAt: t0.subtract(age),
+            ),
+          );
+
+      test('deletes only old acknowledged and cancelled operations', () async {
+        if (storage is! SyncStorageCompaction) return;
+        const old = Duration(days: 10);
+        const recent = Duration(hours: 1);
+        await insert('ack-old', SyncOperationStatus.acknowledged, old);
+        await insert('cancel-old', SyncOperationStatus.cancelled, old);
+        await insert('ack-recent', SyncOperationStatus.acknowledged, recent);
+        await insert('rejected-old', SyncOperationStatus.rejected, old);
+        await insert('conflict-old', SyncOperationStatus.conflict, old);
+        await insert('pending-old', SyncOperationStatus.pending, old);
+        await insert(
+          'ack-old-b',
+          SyncOperationStatus.acknowledged,
+          old,
+          accountId: 'account-b',
+        );
+
+        final deleted = await compaction().deleteFinishedOperations(
+          finishedBefore: t0.subtract(const Duration(days: 7)),
+          limit: 100,
+        );
+
+        expect(deleted, 3);
+        for (final id in ['ack-old', 'cancel-old', 'ack-old-b']) {
+          expect(await storage.getOperation(id), isNull, reason: id);
+        }
+        for (final id in [
+          'ack-recent',
+          'rejected-old',
+          'conflict-old',
+          'pending-old',
+        ]) {
+          expect(await storage.getOperation(id), isNotNull, reason: id);
+        }
+      });
+
+      test('deletes the oldest first, up to the limit', () async {
+        if (storage is! SyncStorageCompaction) return;
+        for (var days = 10; days <= 14; days++) {
+          await insert(
+            'ack-$days',
+            SyncOperationStatus.acknowledged,
+            Duration(days: days),
+          );
+        }
+        final cutoff = t0.subtract(const Duration(days: 7));
+
+        expect(
+          await compaction()
+              .deleteFinishedOperations(finishedBefore: cutoff, limit: 2),
+          2,
+        );
+        expect(await storage.getOperation('ack-14'), isNull);
+        expect(await storage.getOperation('ack-13'), isNull);
+        expect(await storage.getOperation('ack-12'), isNotNull);
+
+        expect(
+          await compaction()
+              .deleteFinishedOperations(finishedBefore: cutoff, limit: 10),
+          3,
+        );
+        expect(
+          await compaction()
+              .deleteFinishedOperations(finishedBefore: cutoff, limit: 10),
+          0,
+        );
+        expect(
+          () => compaction()
+              .deleteFinishedOperations(finishedBefore: cutoff, limit: 0),
+          throwsArgumentError,
+        );
+      });
+    });
+
     group('id mappings', () {
       SyncIdMapping mapping(
         String localId,

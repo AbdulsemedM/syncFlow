@@ -12,7 +12,7 @@ import 'package:synclane/synclane.dart';
 /// Every call is serialized through a lock, and [runInTransaction] holds the
 /// lock for the whole transaction (calls made inside it re-enter through a
 /// zone marker). This mirrors how a database serializes writers.
-final class InMemorySyncStorage implements SyncStorage {
+final class InMemorySyncStorage implements SyncStorage, SyncStorageCompaction {
   final Map<String, _StoredOperation> _operations = {};
   final Map<(String, String), SyncCheckpoint> _checkpoints = {};
   final Map<(String, String, String), String> _idMappings = {};
@@ -271,6 +271,33 @@ final class InMemorySyncStorage implements SyncStorage {
   @override
   Future<void> deleteOperation(String operationId) => _guard(() async {
         _operations.remove(operationId);
+      });
+
+  @override
+  Future<int> deleteFinishedOperations({
+    required DateTime finishedBefore,
+    required int limit,
+  }) =>
+      _guard(() async {
+        if (limit < 1) {
+          throw ArgumentError.value(limit, 'limit', 'must be positive');
+        }
+        final finished = [
+          for (final stored in _operations.values) _decode(stored.json),
+        ]
+            .where(
+              (operation) =>
+                  (operation.status == SyncOperationStatus.acknowledged ||
+                      operation.status == SyncOperationStatus.cancelled) &&
+                  operation.updatedAt.isBefore(finishedBefore),
+            )
+            .toList()
+          ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+        final deleted = finished.take(limit).toList();
+        for (final operation in deleted) {
+          _operations.remove(operation.id);
+        }
+        return deleted.length;
       });
 
   @override

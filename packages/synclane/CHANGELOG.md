@@ -1,3 +1,17 @@
+## 1.1.0
+
+- Finished operations (acknowledged or cancelled) are deleted after
+  `SyncEngineConfig.finishedOperationRetention` (default 7 days) at the end of
+  each run, at most `compactionBatchSize` (default 500) per run, oldest first.
+  Before, they were kept forever and the queue grew without bound. Set the
+  retention to `null` to keep them. Rejected and conflicted operations are
+  never deleted automatically.
+- `SyncEngine.compactFinishedOperations()` runs the cleanup on demand.
+- `SyncRunResult.compactedOperations`.
+- `SyncStorageCompaction`: an optional storage capability for deleting
+  finished operations in one query. Storages without it are cleaned up through
+  `listOperations` and `deleteOperation`; no change is required.
+
 ## 1.0.0
 
 - **Stable release.**
