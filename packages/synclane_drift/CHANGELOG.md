@@ -1,3 +1,8 @@
+## 1.0.1
+
+- Accepts Drift 2.29 and 2.30 (`drift: ^2.29.0`, was `^2.31.0`). The test
+  suite passes against Drift 2.29.0.
+
 ## 1.0.0
 
 - **Stable release**, aligned with `synclane` 1.0.0.

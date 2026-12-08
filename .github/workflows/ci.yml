@@ -42,3 +42,11 @@ jobs:
             fi
             echo "::endgroup::"
           done
+      - name: Test the minimum Drift version
+        # synclane_drift accepts drift ^2.29.0: verify the lower bound.
+        if: matrix.flutter-version == '3.27.0'
+        run: |
+          printf '\ndependency_overrides:\n  drift: 2.29.0\n' >> pubspec.yaml
+          flutter pub get
+          (cd packages/synclane_drift && dart test)
+          (cd packages/synclane_e2e && dart test)
