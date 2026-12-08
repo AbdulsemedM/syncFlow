@@ -4,8 +4,8 @@ description: >-
   operations, leases, retries and conflict contracts behind pluggable storage
   and transport adapters.
 version: 0.7.0-dev.1
-repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane
-issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane
+issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
 environment:
   sdk: ^3.6.0

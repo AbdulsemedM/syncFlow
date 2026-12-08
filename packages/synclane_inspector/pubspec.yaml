@@ -3,8 +3,8 @@ description: >-
   Developer diagnostics for SyncLane: queue statistics, operation details,
   conflict inspection, an event timeline and redacted diagnostic exports.
 version: 0.7.0-dev.1
-repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane_inspector
-issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_inspector
+issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
 environment:
   sdk: ^3.6.0

@@ -4,8 +4,8 @@ description: >-
   authentication with token refresh, timeouts, cancellation and safe error
   mapping.
 version: 0.7.0-dev.1
-repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane_dio
-issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_dio
+issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
 environment:
   sdk: ^3.6.0

@@ -3,8 +3,8 @@ description: >-
   Drift (SQLite) storage adapter for SyncLane: durable operations, atomic
   leases, migrations and a transactional outbox shared with your database.
 version: 0.7.0-dev.1
-repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane_drift
-issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_drift
+issue_tracker: https://github.com/AbdulsemedM/synclane/issues
 
 environment:
   sdk: ^3.6.0
