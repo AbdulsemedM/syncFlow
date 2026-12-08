@@ -22,7 +22,7 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ matrix.flutter-version }}
-      - name: Install SQLite (syncflow_drift tests)
+      - name: Install SQLite (synclane_drift tests)
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - name: Install dependencies
         run: flutter pub get

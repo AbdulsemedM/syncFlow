@@ -1,0 +1,23 @@
+name: synclane_flutter
+description: >-
+  Flutter integration for SyncLane: sync on startup, resume, connectivity
+  restored and when retries are due, with a listenable sync status.
+version: 0.7.0-dev.1
+repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane_flutter
+issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  synclane: ^0.7.0-dev.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  synclane_test: ^0.7.0-dev.1

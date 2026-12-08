@@ -19,7 +19,7 @@ cancelled        (terminal)
 
 Transitions are enforced by `SyncOperation.transitionTo`, which throws
 `InvalidStateTransitionException` for anything else. A test in
-`packages/syncflow/test/operation_status_test.dart` pins the full 8×8 table.
+`packages/synclane/test/operation_status_test.dart` pins the full 8×8 table.
 
 ### Refinements to the blueprint (§9.4)
 
@@ -59,7 +59,7 @@ silently overwriting the recovered state. SQL adapters implement it as
   same-millisecond mutations are delivered first in, first out.
 - Dependencies are **not** evaluated by storage. That is the engine's job (step 5).
 
-All of this is verified by `runSyncStorageContractTests` in `syncflow_test`,
+All of this is verified by `runSyncStorageContractTests` in `synclane_test`,
 which the Drift adapter must also pass.
 
 ## Dependencies are acyclic by construction

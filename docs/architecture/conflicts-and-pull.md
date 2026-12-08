@@ -132,4 +132,4 @@ account, exactly as it does for push.
 | `saveConflict` / `getConflict` / `deleteConflict` | Persist conflicts until resolved |
 | `listConflicts(accountId)` | Unresolved conflicts, oldest first |
 
-The Drift adapter stores them in `syncflow_conflicts` (schema version 3).
+The Drift adapter stores them in `synclane_conflicts` (schema version 3).

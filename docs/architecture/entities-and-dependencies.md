@@ -109,5 +109,5 @@ chain, and they are sent to the server ID automatically.
 | `saveIdMapping(mapping)` | Upserts a local-to-server ID mapping |
 | `resolveServerId(account, entity, localId)` | Looks up a mapping |
 
-The Drift adapter stores mappings in `syncflow_id_mappings` (schema version 2)
+The Drift adapter stores mappings in `synclane_id_mappings` (schema version 2)
 and finds dependents with SQLite's `json_each`.

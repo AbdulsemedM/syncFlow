@@ -1,4 +1,4 @@
-name: syncflow_workspace
+name: synclane_workspace
 publish_to: none
 
 environment:
@@ -6,11 +6,12 @@ environment:
 
 # Packages are added here as they are implemented (see README "Build plan").
 workspace:
-  - packages/syncflow
-  - packages/syncflow_test
-  - packages/syncflow_drift
-  - packages/syncflow_dio
-  - packages/syncflow_flutter
+  - packages/synclane
+  - packages/synclane_test
+  - packages/synclane_drift
+  - packages/synclane_dio
+  - packages/synclane_flutter
+  - packages/synclane_inspector
 
 dev_dependencies:
   lints: ^5.1.0

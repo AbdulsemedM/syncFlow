@@ -1,0 +1,16 @@
+name: synclane_test
+description: >-
+  Test utilities for SyncLane: in-memory storage, a controllable clock,
+  deterministic identifiers and a reusable storage contract test suite.
+version: 0.7.0-dev.1
+repository: https://github.com/AbdulsemedM/syncFlow/tree/main/packages/synclane_test
+issue_tracker: https://github.com/AbdulsemedM/syncFlow/issues
+
+environment:
+  sdk: ^3.6.0
+
+resolution: workspace
+
+dependencies:
+  synclane: ^0.7.0-dev.1
+  test: ^1.25.0
