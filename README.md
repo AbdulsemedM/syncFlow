@@ -8,7 +8,7 @@ durable operations and delivers them to an existing REST backend with leases,
 retries, dependency ordering and explicit conflict handling. You keep your
 current database, HTTP client and state management.
 
-**Status:** early development (`0.7.0-dev`). Not ready for production use.
+**Status:** early development (`0.7.0-dev.2`). Not ready for production use.
 
 ## Packages
 

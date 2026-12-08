@@ -1,3 +1,8 @@
+## 0.7.0-dev.2
+
+- Added an example app that opens the inspector from a debug button.
+- Repository and issue tracker links point to the renamed `synclane` repository.
+
 ## 0.7.0-dev.1
 
 - Initial `SyncInspector`: queue snapshot, operation list and details,
