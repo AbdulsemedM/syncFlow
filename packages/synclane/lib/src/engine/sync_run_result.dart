@@ -12,7 +12,8 @@ enum SyncRunStopReason {
   /// The server requires re-authentication for the active account.
   authenticationRequired,
 
-  /// The active account changed during the run.
+  /// The active account changed during the run, or its data was purged
+  /// (`SyncEngine.purgeAccount`).
   accountChanged,
 
   /// The engine was closed.

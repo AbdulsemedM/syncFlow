@@ -271,6 +271,27 @@ void main() {
       await cleanUp();
     });
 
+    testWidgets('counts drop as soon as an account is purged', (tester) async {
+      await setUpEngine();
+      await enqueue('c-1');
+      await storage.insertOperation(
+        buildTestOperation(
+          id: 'rejected-1',
+          status: SyncOperationStatus.rejected,
+        ),
+      );
+      final sync = create(syncOnStart: false)..start();
+      await tester.pumpAndSettle();
+      expect(sync.status.value.pendingOperations, 1);
+      expect(sync.status.value.failedOperations, 1);
+
+      await engine.purgeAccount('account-a');
+      await tester.pumpAndSettle();
+      expect(sync.status.value.pendingOperations, 0);
+      expect(sync.status.value.failedOperations, 0);
+      await cleanUp();
+    });
+
     testWidgets('without the queue, counts update only after a run',
         (tester) async {
       await setUpEngine();

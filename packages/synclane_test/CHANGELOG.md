@@ -1,3 +1,11 @@
+## 1.2.0
+
+- `InMemorySyncStorage` implements `SyncStorageAccountPurge`.
+- The storage contract suite tests `purgeAccount` for storages that implement
+  it: every status, conflicts, ID mappings and checkpoints of one account and
+  nothing of the others, a purged in-flight operation cannot be written back,
+  and the purge joins an enclosing transaction.
+
 ## 1.1.0
 
 - `InMemorySyncStorage` implements `SyncStorageCompaction`.

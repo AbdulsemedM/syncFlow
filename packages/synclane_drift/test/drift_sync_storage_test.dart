@@ -225,6 +225,54 @@ void main() {
       expect(storage.allOperationsFor('account-a'), completion(isEmpty));
     });
 
+    test('purges an account in the same transaction as the application rows',
+        () async {
+      await createCustomer('c-1');
+      await createCustomer('c-2');
+      await queue.enqueue(
+        SyncMutation.create(entity: 'customers', id: 'b-1', data: const {}),
+        accountId: 'account-b',
+      );
+      await storage.saveCheckpoint(
+        SyncCheckpoint(
+          accountId: 'account-a',
+          entityName: 'customers',
+          cursor: 'p1',
+          updatedAt: t0,
+        ),
+      );
+      final engine = SyncEngine(
+        storage: storage,
+        transport: FakeSyncTransport(),
+        requestBuilder: (_) => throw UnimplementedError(),
+        activeAccount: () => 'account-a',
+      );
+      addTearDown(engine.close);
+
+      Future<int> wipe({bool fail = false}) => database.transaction(() async {
+            await database.customUpdate('DELETE FROM customers');
+            final purged = await engine.purgeAccount('account-a');
+            if (fail) throw StateError('crash after both deletes');
+            return purged;
+          });
+
+      await expectLater(wipe(fail: true), throwsStateError);
+      expect(await customerCount(), 2);
+      expect(storage.allOperationsFor('account-a'), completion(hasLength(2)));
+
+      expect(await wipe(), 2);
+      expect(await customerCount(), 0);
+      expect(storage.allOperationsFor('account-a'), completion(isEmpty));
+      expect(
+        await storage.getCheckpoint(
+          accountId: 'account-a',
+          entityName: 'customers',
+        ),
+        isNull,
+      );
+      expect(storage.allOperationsFor('account-b'), completion(hasLength(1)));
+    });
+
     test('close does not close a shared application database', () async {
       await storage.close();
       expect(await customerCount(), 0);
@@ -481,7 +529,7 @@ void main() {
       expect((await storage.getOperation('op-1'))!.createdAt, precise);
     });
 
-    test('eligibility and entity lookups use indexes', () async {
+    test('eligibility, entity lookups and purges use indexes', () async {
       Future<String> plan(String sql, List<Variable<Object>> variables) async {
         final rows = await database
             .customSelect('EXPLAIN QUERY PLAN $sql', variables: variables)
@@ -510,8 +558,14 @@ void main() {
         ],
       );
 
+      final purge = await plan(
+        'DELETE FROM synclane_operations WHERE account_id = ?',
+        [Variable<String>('account-a')],
+      );
+
       expect(eligible, contains('synclane_operations_eligible'));
       expect(entity, contains('synclane_operations_entity'));
+      expect(purge, contains('USING INDEX'));
     });
   });
 }

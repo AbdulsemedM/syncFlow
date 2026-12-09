@@ -63,6 +63,9 @@ final class ConflictCoordinator {
       await resolve(operationId, resolution);
     } on StaleOperationException {
       return false;
+    } on OperationNotFoundException {
+      // Deleted meanwhile, for example by a purge of its account.
+      return false;
     }
     return true;
   }

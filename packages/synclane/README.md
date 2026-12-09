@@ -146,6 +146,32 @@ SyncEngine(
 );
 ```
 
+## Removing an account's data
+
+`engine.purgeAccount(accountId)` deletes everything SyncLane stores for one
+account: its operations in every state, **unsent ones included**, its
+conflicts, its ID mappings and its pull checkpoints. Use it when the account's
+local data must go, for example when a device is removed from a business.
+Afterwards the account syncs as if for the first time: its next pull starts
+without a cursor.
+
+With a storage that shares your database (Drift), wipe your own rows in the
+same transaction, so either both go or neither does:
+
+```dart
+await database.transaction(() async {
+  await (database.delete(database.products)
+        ..where((p) => p.businessId.equals(businessId)))
+      .go();
+  await engine.purgeAccount(businessId);
+});
+```
+
+The account may be active or not, and a sync may be running: the purge never
+waits for it. A request already sent is not recalled, but its response is
+discarded and writes nothing, and the run stops early. Purging needs a storage
+implementing `SyncStorageAccountPurge` (Drift and in-memory storage do).
+
 ## More
 
 - [Example](example/synclane_example.dart): a complete engine with in-memory

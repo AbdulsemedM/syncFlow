@@ -85,6 +85,11 @@ If the adapter throws, the whole page rolls back, including your table writes
 in shared-database mode, and the checkpoint stays where it was. The next pull
 retries the same page, so pages are never skipped and never half-applied.
 
+If the account is purged while a page is on its way, the page is not applied
+and the pull stops; the purge deleted the checkpoint, so the next pull starts
+from the beginning (see
+[purging an account](execution-engine.md#purging-an-account)).
+
 ### Default feed format
 
 ```json

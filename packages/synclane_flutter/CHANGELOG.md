@@ -1,3 +1,8 @@
+## 1.1.0
+
+- Status counts are refreshed as soon as `SyncEngine.purgeAccount` deletes an
+  account's operations, with or without `queue`. Requires `synclane` 1.2.0.
+
 ## 1.0.0
 
 - **Stable release**, aligned with `synclane` 1.0.0.

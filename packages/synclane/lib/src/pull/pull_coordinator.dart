@@ -40,7 +40,8 @@ final class PullOutcome {
 /// Invariants:
 /// * a page and its checkpoint are committed in one storage transaction;
 /// * the checkpoint never moves backwards or past unapplied changes;
-/// * an expired cursor triggers at most one full resynchronization per pull.
+/// * an expired cursor triggers at most one full resynchronization per pull;
+/// * nothing is written once the account was purged.
 final class PullCoordinator {
   /// Creates a coordinator.
   PullCoordinator({
@@ -71,7 +72,17 @@ final class PullCoordinator {
 
   /// Pulls [entity] for [accountId] until the feed is drained, the page limit
   /// is reached, or a failure occurs.
-  Future<PullOutcome> pull(String accountId, SyncEntity entity) async {
+  ///
+  /// [purged] tells whether the account was purged since the pull started.
+  /// It is checked inside each write transaction, so a purge either comes
+  /// after a page and its checkpoint, deleting both, or stops the pull before
+  /// it writes anything more. A stopped pull is not a failure.
+  Future<PullOutcome> pull(
+    String accountId,
+    SyncEntity entity, {
+    bool Function()? purged,
+  }) async {
+    bool isPurged() => purged?.call() ?? false;
     final endpoint = entity.pull!;
     final adapter = entity.adapter!;
     var cursor = (await _storage.getCheckpoint(
@@ -83,6 +94,7 @@ final class PullCoordinator {
     var resynced = false;
 
     for (var page = 0; page < maxPagesPerPull; page++) {
+      if (isPurged()) break;
       final SyncResponse response;
       try {
         response = await _transport.send(
@@ -121,7 +133,14 @@ final class PullCoordinator {
             at: _clock.now(),
           ),
         );
-        await _storage.runInTransaction(adapter.prepareFullResync);
+        try {
+          await _storage.runInTransaction(() async {
+            if (isPurged()) throw const _Purged();
+            await adapter.prepareFullResync();
+          });
+        } on _Purged {
+          break;
+        }
         cursor = null;
         resynced = true;
         page--;
@@ -174,6 +193,7 @@ final class PullCoordinator {
       final last = !hasMore || nextCursor == null || nextCursor == cursor;
       try {
         await _storage.runInTransaction(() async {
+          if (isPurged()) throw const _Purged();
           if (changes.isNotEmpty) await adapter.applyRemoteChanges(changes);
           if (resynced && last) await adapter.completeFullResync();
           if (nextCursor != null && nextCursor != cursor) {
@@ -187,6 +207,8 @@ final class PullCoordinator {
             );
           }
         });
+      } on _Purged {
+        break;
       } on SyncLaneException {
         rethrow;
       } on Exception {
@@ -267,4 +289,9 @@ final class PullCoordinator {
     );
     return PullOutcome(applied: applied, error: error);
   }
+}
+
+// Aborts a pull's write transaction because the account was purged.
+final class _Purged implements Exception {
+  const _Purged();
 }

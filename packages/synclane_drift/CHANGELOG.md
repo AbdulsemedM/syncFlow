@@ -1,3 +1,11 @@
+## 1.2.0
+
+- `DriftSyncStorage` implements `SyncStorageAccountPurge`, deleting an
+  account's operations, conflicts, ID mappings and checkpoints in one
+  transaction. In a shared database, call `SyncEngine.purgeAccount` inside
+  `database.transaction` to delete your own rows in the same transaction. No
+  schema change.
+
 ## 1.1.0
 
 - `DriftSyncStorage` implements `SyncStorageCompaction`, deleting finished

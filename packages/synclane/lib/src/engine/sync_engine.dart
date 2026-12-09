@@ -111,7 +111,8 @@ final class SyncEngineConfig {
 ///    those whose dependencies are not acknowledged yet, and delivers the rest
 ///    with bounded concurrency.
 /// 4. Stops when nothing more can be delivered, or early if the account
-///    changes, authentication is required, or the engine is paused or closed.
+///    changes or is purged, authentication is required, or the engine is
+///    paused or closed.
 ///
 /// Each operation is attempted at most once per run, so a run always
 /// terminates. Delivery is at-least-once: every attempt carries the
@@ -184,7 +185,12 @@ final class SyncEngine {
   late final PullCoordinator _puller;
   final StreamController<SyncEvent> _events =
       StreamController<SyncEvent>.broadcast();
+  final StreamController<String> _purgedAccounts =
+      StreamController<String>.broadcast();
   final Set<String> _authenticationRequired = {};
+  // Incremented when an account is purged, so that a run working on it can
+  // tell its view of the account is gone.
+  final Map<String, int> _purges = {};
 
   /// Lease owner identifier of this engine instance.
   final String workerId;
@@ -197,6 +203,14 @@ final class SyncEngine {
 
   /// Engine events. Operation events are emitted after the state is stored.
   Stream<SyncEvent> get events => _events.stream;
+
+  /// The account of each [purgeAccount] call, once its purge is stored. Use it
+  /// to refresh a pending-changes count.
+  ///
+  /// When the purge ran inside your own transaction, the account can arrive
+  /// before that transaction commits (or rolls back); read the queue again
+  /// rather than assuming it is empty.
+  Stream<String> get purgedAccounts => _purgedAccounts.stream;
 
   /// The currently signed-in account, as reported by the `activeAccount`
   /// callback, or `null` when nobody is signed in.
@@ -311,6 +325,67 @@ final class SyncEngine {
     return victims.length;
   }
 
+  /// Deletes everything SyncLane stores for [accountId]: its operations in
+  /// every status, unsent and in-flight ones included, its conflicts, its ID
+  /// mappings and its pull checkpoints. Returns how many operations were
+  /// deleted. Other accounts are untouched.
+  ///
+  /// Use it when an account's local data must go, for example when a device
+  /// is removed from a business. Unsent work is discarded, not delivered.
+  /// Afterwards the account is as if it had never synchronized: its next pull
+  /// starts from the beginning, without a cursor. The account may be active or
+  /// not; nothing is sent for it until the next [syncNow].
+  ///
+  /// Safe while a run is in progress, and does not wait for it. A delivery
+  /// already on its way to the server is not recalled, but its result is
+  /// discarded (reported as [OperationLeaseLost]) and writes nothing: no
+  /// operation state, ID mapping or entity adapter call. A pull of the account
+  /// stops without applying the page in flight or saving its checkpoint. A
+  /// run of the account stops starting new work and ends with
+  /// [SyncRunStopReason.accountChanged].
+  ///
+  /// **Atomic with your own wipe.** Called inside a storage transaction, the
+  /// purge joins it. With a storage that shares your database (such as Drift's
+  /// `DriftSyncStorage`), delete your own rows in the same transaction, and
+  /// either both are committed or neither is:
+  ///
+  /// ```dart
+  /// await database.transaction(() async {
+  ///   await (database.delete(database.products)
+  ///         ..where((p) => p.businessId.equals(businessId)))
+  ///       .go();
+  ///   await engine.purgeAccount(businessId);
+  /// });
+  /// ```
+  ///
+  /// Requires a storage implementing [SyncStorageAccountPurge] (the Drift and
+  /// in-memory storages do). Throws an [UnsupportedError] otherwise, without
+  /// deleting anything. Throws an [ArgumentError] if [accountId] is empty.
+  ///
+  /// Only this engine's runs are guarded. Another engine on the same storage
+  /// (for example in a background isolate) must be stopped first.
+  Future<int> purgeAccount(String accountId) async {
+    _ensureOpen();
+    if (accountId.isEmpty) {
+      throw ArgumentError.value(accountId, 'accountId', 'must not be empty');
+    }
+    final storage = _storage;
+    if (storage is! SyncStorageAccountPurge) {
+      throw UnsupportedError(
+        '${storage.runtimeType} does not implement SyncStorageAccountPurge, '
+        'so it cannot delete the ID mappings and pull checkpoints of an '
+        'account.',
+      );
+    }
+    // Before the purge is stored: a run checks this inside its own storage
+    // transactions, which cannot interleave with the purge's.
+    _purges.update(accountId, (count) => count + 1, ifAbsent: () => 1);
+    final deleted =
+        await (storage as SyncStorageAccountPurge).purgeAccount(accountId);
+    if (!_purgedAccounts.isClosed) _purgedAccounts.add(accountId);
+    return deleted;
+  }
+
   /// The number of operations of the active account per status, or an empty
   /// map when no account is active.
   Future<Map<SyncOperationStatus, int>> operationCounts() async {
@@ -351,6 +426,7 @@ final class SyncEngine {
       // A failing run has already reported its error to its caller.
     }
     await _events.close();
+    await _purgedAccounts.close();
   }
 
   Future<SyncRunResult> _startRun() {
@@ -375,6 +451,9 @@ final class SyncEngine {
         finishedAt: _clock.now(),
       );
     }
+
+    final purges = _purges[accountId] ?? 0;
+    bool purged() => (_purges[accountId] ?? 0) != purges;
 
     _emit(SyncRunStarted(accountId: accountId, at: startedAt));
     await _recoverLeases();
@@ -418,14 +497,16 @@ final class SyncEngine {
         if (propagated) continue;
         break;
       }
-      stop = await _deliver(ready, accountId, tally, processed, stats);
+      stop = await _deliver(ready, accountId, purged, tally, processed, stats);
     }
 
     // Pull after push, so local changes reach the server before remote state
     // is applied, and only when the push phase was not interrupted.
     if (stop == null && _config.pullEnabled) {
-      stop = await _pullAll(accountId, stats);
+      stop = await _pullAll(accountId, purged, stats);
     }
+    // Purged during the last step: the run did not complete either.
+    if (stop == null && purged()) stop = SyncRunStopReason.accountChanged;
 
     final compacted = stop == SyncRunStopReason.closed ? 0 : await _compact();
 
@@ -455,6 +536,7 @@ final class SyncEngine {
   Future<SyncRunStopReason?> _deliver(
     List<SyncOperation> ready,
     String accountId,
+    bool Function() purged,
     Map<ExecutionResult, int> tally,
     Set<String> processed,
     _RunStats stats,
@@ -464,10 +546,7 @@ final class SyncEngine {
 
     Future<void> worker() async {
       while (stop == null && next < ready.length) {
-        final current = _activeAccount();
-        stop = current != accountId
-            ? SyncRunStopReason.accountChanged
-            : _stopReason(current);
+        stop = _interruption(accountId, purged);
         if (stop != null) break;
 
         final operation = ready[next++];
@@ -493,20 +572,21 @@ final class SyncEngine {
   // Pulls every pull-enabled entity in registration order. A failed entity
   // keeps its checkpoint and does not stop the others, except when
   // authentication is required or the run must stop.
-  Future<SyncRunStopReason?> _pullAll(String accountId, _RunStats stats) async {
+  Future<SyncRunStopReason?> _pullAll(
+    String accountId,
+    bool Function() purged,
+    _RunStats stats,
+  ) async {
     final entities = _entities;
     if (entities == null) return null;
     for (final name in entities.names) {
       final entity = entities[name]!;
       if (entity.pull == null || entity.adapter == null) continue;
 
-      final current = _activeAccount();
-      final stop = current != accountId
-          ? SyncRunStopReason.accountChanged
-          : _stopReason(current);
+      final stop = _interruption(accountId, purged);
       if (stop != null) return stop;
 
-      final outcome = await _puller.pull(accountId, entity);
+      final outcome = await _puller.pull(accountId, entity, purged: purged);
       stats.pulledChanges += outcome.applied;
       if (outcome.failed) stats.pullFailures++;
       if (outcome.authenticationRequired) {
@@ -612,6 +692,17 @@ final class SyncEngine {
     }
     _emit(OperationRejected(operation: stored, at: now));
     return true;
+  }
+
+  // Why a run of [accountId] must stop before its next step, if it must. A
+  // purge of the account ends it like an account change: what the run read
+  // about the account is gone.
+  SyncRunStopReason? _interruption(String accountId, bool Function() purged) {
+    final current = _activeAccount();
+    if (current != accountId || purged()) {
+      return SyncRunStopReason.accountChanged;
+    }
+    return _stopReason(current);
   }
 
   SyncRunStopReason? _stopReason(String? accountId) {

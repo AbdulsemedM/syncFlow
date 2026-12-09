@@ -69,11 +69,12 @@ The example uses `connectivity_plus`, but any `Stream<bool>` works.
 - `lastCompletedAt`
 - `lastError` (unexpected failures such as storage errors)
 - `pendingOperations` and `failedOperations` (rejected or in conflict)
+- `authenticationRequired`
 
 With `queue`, the counts update as soon as operations are enqueued, retried or
 cancelled through it. Without it, they update after each sync run; call
-`refreshStatus()` to reload them yourself.
-- `authenticationRequired`
+`refreshStatus()` to reload them yourself. Either way they update as soon as
+`engine.purgeAccount` deletes an account's operations.
 
 ## Background execution
 
