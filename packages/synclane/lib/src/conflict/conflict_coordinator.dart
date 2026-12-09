@@ -144,6 +144,7 @@ final class ConflictCoordinator {
     if (adapter != null && data != null) {
       await adapter.applyRemoteChanges([
         RemoteChange(
+          accountId: operation.accountId,
           entityName: operation.entityName,
           entityId: operation.entityId,
           type: RemoteChangeType.upsert,

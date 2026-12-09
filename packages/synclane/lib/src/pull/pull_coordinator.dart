@@ -136,7 +136,7 @@ final class PullCoordinator {
         try {
           await _storage.runInTransaction(() async {
             if (isPurged()) throw const _Purged();
-            await adapter.prepareFullResync();
+            await adapter.prepareFullResyncFor(accountId);
           });
         } on _Purged {
           break;
@@ -169,8 +169,9 @@ final class PullCoordinator {
         hasMore = parsed.hasMore;
         changes = [
           for (final change in parsed.changes)
-            change.withPendingLocalChanges(
-              await findLatestActiveForEntity(
+            change.copyWith(
+              accountId: accountId,
+              hasPendingLocalChanges: await findLatestActiveForEntity(
                     _storage,
                     accountId: accountId,
                     entityName: entity.name,
@@ -195,7 +196,9 @@ final class PullCoordinator {
         await _storage.runInTransaction(() async {
           if (isPurged()) throw const _Purged();
           if (changes.isNotEmpty) await adapter.applyRemoteChanges(changes);
-          if (resynced && last) await adapter.completeFullResync();
+          if (resynced && last) {
+            await adapter.completeFullResyncFor(accountId);
+          }
           if (nextCursor != null && nextCursor != cursor) {
             await _storage.saveCheckpoint(
               SyncCheckpoint(

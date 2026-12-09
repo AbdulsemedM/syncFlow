@@ -97,8 +97,8 @@ class CustomersAdapter extends SyncEntityAdapter {
 
   @override
   Future<void> applyRemoteChanges(List<RemoteChange> changes) async {
-    // Upsert or delete rows. Skip changes with hasPendingLocalChanges:
-    // your own edit will be pushed.
+    // Upsert or delete rows of change.accountId. Skip changes with
+    // hasPendingLocalChanges: your own edit will be pushed.
   }
 
   @override
@@ -109,15 +109,45 @@ class CustomersAdapter extends SyncEntityAdapter {
   }
 
   @override
-  Future<void> prepareFullResync() async {/* mark rows stale */}
+  Future<void> prepareFullResyncFor(String accountId) async {
+    // Mark the account's rows stale.
+  }
 
   @override
-  Future<void> completeFullResync() async {/* delete rows still stale */}
+  Future<void> completeFullResyncFor(String accountId) async {
+    // Delete the account's rows still stale.
+  }
 }
 ```
 
 After re-keying, keep enqueuing under either ID: SyncLane treats the local and
 server IDs of one entity as the same entity.
+
+Every call says which account it is for: `RemoteChange.accountId`,
+`SyncAcknowledgement.accountId` and the resync hooks' `accountId`. When one
+device holds several accounts (say, several businesses), key your rows by it,
+and don't read the active account instead: it can change during a run. For
+example:
+
+```dart
+@override
+Future<void> applyRemoteChanges(List<RemoteChange> changes) async {
+  for (final change in changes) {
+    final row = db.products.businessId.equals(change.accountId!) &
+        db.products.id.equals(change.entityId);
+    if (change.type == RemoteChangeType.delete) {
+      await (db.delete(db.products)..where((_) => row)).go();
+    } else if (!change.hasPendingLocalChanges) {
+      await db.into(db.products).insertOnConflictUpdate(
+            Product.fromJson({...change.data!, 'businessId': change.accountId}),
+          );
+    }
+  }
+}
+```
+
+Adapters written for one account can keep overriding `prepareFullResync()` and
+`completeFullResync()`: the account-aware hooks call them by default.
 
 ## Delivery guarantees
 

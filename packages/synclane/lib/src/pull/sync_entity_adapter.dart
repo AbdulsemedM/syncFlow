@@ -12,11 +12,20 @@ import 'remote_change.dart';
 ///
 /// Extend this class and override what you need; only [applyRemoteChanges]
 /// is required.
+///
+/// ## Several accounts
+///
+/// When one device holds several accounts, every call says which one it is
+/// for: [RemoteChange.accountId] on each change,
+/// [SyncAcknowledgement.accountId], and the account passed to
+/// [prepareFullResyncFor] and [completeFullResyncFor]. Use those rather than
+/// the currently active account, which can change while a run is in progress.
 abstract class SyncEntityAdapter {
   /// Constant constructor for subclasses.
   const SyncEntityAdapter();
 
-  /// Applies one page of remote [changes] in order.
+  /// Applies one page of remote [changes] in order. Every change of a page
+  /// belongs to the same account, its [RemoteChange.accountId].
   ///
   /// For a change with `hasPendingLocalChanges`, decide explicitly whether to
   /// overwrite, merge or skip: the local edit has not reached the server yet.
@@ -40,18 +49,34 @@ abstract class SyncEntityAdapter {
   Future<void> applyAcknowledgement(
       SyncAcknowledgement acknowledgement) async {}
 
-  /// Called when the server reports that the pull cursor expired, before the
-  /// entity is pulled again from the beginning. For example, mark local rows
-  /// as stale; rows present in the full download clear the mark.
-  Future<void> prepareFullResync() async {}
+  /// Called when the server reports that the pull cursor of [accountId]
+  /// expired, before the entity is pulled again from the beginning. For
+  /// example, mark that account's local rows as stale; rows present in the
+  /// full download clear the mark.
+  ///
+  /// The engine calls this method. By default it calls [prepareFullResync],
+  /// so adapters written before accounts were passed keep working; override
+  /// this one instead when rows are kept per account.
+  Future<void> prepareFullResyncFor(String accountId) => prepareFullResync();
 
-  /// Called once a full resync has downloaded every page, in the transaction
-  /// of the last page. For example, delete rows still marked stale: the
-  /// server no longer has them.
+  /// Called once a full resync of [accountId] has downloaded every page, in
+  /// the transaction of the last page. For example, delete that account's
+  /// rows still marked stale: the server no longer has them.
   ///
   /// Not called if the resync stops early (a failure, or the page limit of
   /// one run). Stale rows are then kept, never deleted by mistake, and the
   /// next pull continues from the saved cursor.
+  ///
+  /// The engine calls this method. By default it calls [completeFullResync];
+  /// override this one instead when rows are kept per account.
+  Future<void> completeFullResyncFor(String accountId) => completeFullResync();
+
+  /// [prepareFullResyncFor] without the account, for adapters of a single
+  /// account. Only called through the default [prepareFullResyncFor].
+  Future<void> prepareFullResync() async {}
+
+  /// [completeFullResyncFor] without the account, for adapters of a single
+  /// account. Only called through the default [completeFullResyncFor].
   Future<void> completeFullResync() async {}
 }
 
@@ -67,8 +92,12 @@ final class SyncAcknowledgement {
     this.data,
   });
 
-  /// The acknowledged operation.
+  /// The acknowledged operation. Its `accountId` (also [accountId]) says
+  /// which account the row belongs to.
   final SyncOperation operation;
+
+  /// The account of the acknowledged operation.
+  String get accountId => operation.accountId;
 
   /// The server's response.
   final SyncResponse response;

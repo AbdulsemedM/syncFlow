@@ -15,6 +15,12 @@ final class InMemoryEntityAdapter extends SyncEntityAdapter {
   /// Number of [completeFullResync] calls.
   int completedFullResyncs = 0;
 
+  /// The account of every [prepareFullResyncFor] call, in order.
+  final List<String> fullResyncAccounts = [];
+
+  /// The account of every [completeFullResyncFor] call, in order.
+  final List<String> completedFullResyncAccounts = [];
+
   /// Every acknowledgement passed to [applyAcknowledgement], in order.
   final List<SyncAcknowledgement> acknowledgements = [];
 
@@ -58,6 +64,18 @@ final class InMemoryEntityAdapter extends SyncEntityAdapter {
     final failure = failAcknowledgementWith;
     if (failure != null) throw failure;
     acknowledgements.add(acknowledgement);
+  }
+
+  @override
+  Future<void> prepareFullResyncFor(String accountId) {
+    fullResyncAccounts.add(accountId);
+    return super.prepareFullResyncFor(accountId);
+  }
+
+  @override
+  Future<void> completeFullResyncFor(String accountId) {
+    completedFullResyncAccounts.add(accountId);
+    return super.completeFullResyncFor(accountId);
   }
 
   @override

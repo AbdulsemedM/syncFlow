@@ -19,6 +19,16 @@
 - `SyncEngine.purgedAccounts` reports each purge, to refresh pending counts.
 - An automatic conflict resolution no longer fails the run when its operation
   is deleted meanwhile.
+- Entity adapters learn which account they are writing for, so one device can
+  hold several accounts:
+  - `RemoteChange.accountId`, set by the engine on every change it passes to an
+    adapter (pulled pages and `UseRemote` resolutions), after parsing: custom
+    `PullPageParser`s need no change. `RemoteChange.copyWith`.
+  - `SyncEntityAdapter.prepareFullResyncFor(accountId)` and
+    `completeFullResyncFor(accountId)`, which the engine now calls. By default
+    they call `prepareFullResync()` and `completeFullResync()`, so existing
+    adapters keep working.
+  - `SyncAcknowledgement.accountId`, the acknowledged operation's account.
 
 ## 1.1.0
 

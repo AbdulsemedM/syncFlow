@@ -150,6 +150,7 @@ void main() {
         'updatedAt': '2026-09-01T11:00:00Z',
       });
       expect(adapter.applied.single.version, '"v2"');
+      expect(adapter.applied.single.accountId, 'account-a');
       expect(await storage.getConflict(operation.id), isNull);
       expect(
         events.whereType<ConflictResolved>().single.resolution,
