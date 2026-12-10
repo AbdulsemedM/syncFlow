@@ -490,4 +490,57 @@ void main() {
         .getSingle();
     expect(size.read<int>('n'), 0);
   });
+
+  test('a removed account is wiped with its unsent work, even mid-delivery',
+      () async {
+    backend.serverCreate('Grace');
+    final app = await open();
+    await app.engine.syncNow();
+    final create = await app.createCustomer('tmp-c1', 'Ada');
+    await app.renameCustomer('tmp-c1', 'Ada 2'); // waits for the create
+    final hang = Completer<void>();
+    backend.hangNextWrite = hang;
+    final run = app.engine.syncNow();
+    while (!backend.log.any((l) => l.startsWith('POST /customers'))) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+
+    // The application's wipe and SyncLane's, in one transaction, while the
+    // create is on its way to the server.
+    final purged = await app.db.transaction(() async {
+      await app.db.customStatement('DELETE FROM customers');
+      return app.engine.purgeAccount(account);
+    });
+    expect(purged, 2);
+    hang.complete();
+    final interrupted = await run;
+
+    // The server got the create, but its late response wrote nothing.
+    expect(interrupted.leaseLost, 1);
+    expect(interrupted.stopReason, SyncRunStopReason.accountChanged);
+    expect(app.events.whereType<OperationLeaseLost>().single.operationId,
+        create.id);
+    expect(backend.effects, ['create customer srv-2']);
+    expect(await app.customers(), isEmpty);
+    for (final table in [
+      'synclane_operations',
+      'synclane_id_mappings',
+      'synclane_checkpoints',
+      'synclane_conflicts',
+    ]) {
+      final rows = await app.db
+          .customSelect('SELECT COUNT(*) AS n FROM $table')
+          .getSingle();
+      expect(rows.read<int>('n'), 0, reason: table);
+    }
+
+    // A fresh start pulls everything again, from the beginning.
+    backend.log.clear();
+    final fresh = await app.engine.syncNow();
+    expect(fresh.stopReason, SyncRunStopReason.completed);
+    expect(backend.log.where((l) => l.startsWith('PATCH')), isEmpty);
+    expect(backend.log.first, startsWith('GET /customers/changes'));
+    expect(backend.log.first, isNot(contains('cursor=')));
+    expect((await app.customers()).keys, ['srv-1', 'srv-2']);
+  });
 }

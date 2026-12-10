@@ -115,6 +115,8 @@ The entity's adapter receives a `SyncAcknowledgement` in
   `version` in the body). Store it and send it as the next mutation's
   `baseVersion`.
 - `data`: the response body, if it is a JSON object.
+- `accountId` (the operation's): which account the row belongs to, when one
+  device holds several.
 
 If the adapter throws, the acknowledgement is rolled back and the operation is
 delivered again later with the same idempotency key.

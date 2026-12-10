@@ -1,3 +1,35 @@
+## 1.2.0
+
+- `SyncEngine.purgeAccount(accountId)` deletes everything SyncLane stores for
+  one account: its operations in every status, unsent and in-flight ones
+  included, its conflicts, its ID mappings and its pull checkpoints. The next
+  pull of the account starts without a cursor. Use it when an account's local
+  data must go, for example when a device is removed from a business.
+- The purge is safe during a run and never waits for one. A delivery in flight
+  is not recalled, but its late response writes nothing (it is reported as
+  `OperationLeaseLost`); a pull in flight applies nothing more and saves no
+  checkpoint; the run ends with `SyncRunStopReason.accountChanged`.
+- Called inside a storage transaction, the purge joins it, so a storage that
+  shares the application's database (Drift) wipes the application's rows and
+  SyncLane's state together or not at all.
+- `SyncStorageAccountPurge`: the optional storage capability the purge needs.
+  Storages without it cannot purge (`UnsupportedError`): the base interface
+  cannot delete ID mappings or checkpoints, and a purge that kept the
+  checkpoints would never pull the wiped rows again.
+- `SyncEngine.purgedAccounts` reports each purge, to refresh pending counts.
+- An automatic conflict resolution no longer fails the run when its operation
+  is deleted meanwhile.
+- Entity adapters learn which account they are writing for, so one device can
+  hold several accounts:
+  - `RemoteChange.accountId`, set by the engine on every change it passes to an
+    adapter (pulled pages and `UseRemote` resolutions), after parsing: custom
+    `PullPageParser`s need no change. `RemoteChange.copyWith`.
+  - `SyncEntityAdapter.prepareFullResyncFor(accountId)` and
+    `completeFullResyncFor(accountId)`, which the engine now calls. By default
+    they call `prepareFullResync()` and `completeFullResync()`, so existing
+    adapters keep working.
+  - `SyncAcknowledgement.accountId`, the acknowledged operation's account.
+
 ## 1.1.0
 
 - Finished operations (acknowledged or cancelled) are deleted after

@@ -840,6 +840,166 @@ void runSyncStorageContractTests(
       });
     });
 
+    group('account purge', () {
+      // Only for storages implementing the optional capability.
+      SyncStorageAccountPurge purge() => storage as SyncStorageAccountPurge;
+
+      // One operation per status, a conflict, an ID mapping and a checkpoint
+      // for [accountId].
+      Future<void> seedAccount(String accountId) async {
+        for (final status in SyncOperationStatus.values) {
+          await storage.insertOperation(
+            buildTestOperation(
+              id: '$accountId-${status.name}',
+              accountId: accountId,
+              status: status,
+              createdAt: t0,
+            ),
+          );
+        }
+        await storage.saveConflict(
+          SyncConflict(
+            operationId: '$accountId-conflict',
+            accountId: accountId,
+            entityName: 'customers',
+            entityId: 'c-1',
+            detectedAt: t0,
+          ),
+        );
+        await storage.saveIdMapping(
+          SyncIdMapping(
+            accountId: accountId,
+            entityName: 'customers',
+            localId: 'tmp-1',
+            serverId: 'srv-1',
+            createdAt: t0,
+          ),
+        );
+        await storage.saveCheckpoint(
+          SyncCheckpoint(
+            accountId: accountId,
+            entityName: 'customers',
+            cursor: 'cursor-1',
+            updatedAt: t0,
+          ),
+        );
+      }
+
+      Future<bool> hasState(String accountId) async {
+        final counts = await storage.countOperations(accountId: accountId);
+        final conflicts = await storage.listConflicts(accountId: accountId);
+        final serverId = await storage.resolveServerId(
+          accountId: accountId,
+          entityName: 'customers',
+          localId: 'tmp-1',
+        );
+        final localId = await storage.resolveLocalId(
+          accountId: accountId,
+          entityName: 'customers',
+          serverId: 'srv-1',
+        );
+        final checkpoint = await storage.getCheckpoint(
+          accountId: accountId,
+          entityName: 'customers',
+        );
+        final parts = [
+          counts.isNotEmpty,
+          conflicts.isNotEmpty,
+          serverId != null,
+          localId != null,
+          checkpoint != null,
+        ];
+        if (parts.every((part) => part)) return true;
+        if (parts.every((part) => !part)) return false;
+        fail('Partially purged $accountId: $parts');
+      }
+
+      test('deletes everything of one account and nothing else', () async {
+        if (storage is! SyncStorageAccountPurge) return;
+        await seedAccount('account-a');
+        await seedAccount('account-b');
+
+        expect(
+          await purge().purgeAccount('account-a'),
+          SyncOperationStatus.values.length,
+        );
+
+        expect(await hasState('account-a'), isFalse);
+        for (final status in SyncOperationStatus.values) {
+          expect(
+            await storage.getOperation('account-a-${status.name}'),
+            isNull,
+            reason: status.name,
+          );
+        }
+        expect(
+          await storage.getEligibleOperations(
+            accountId: 'account-a',
+            now: t0.add(const Duration(days: 1)),
+            limit: 10,
+          ),
+          isEmpty,
+        );
+        expect(await hasState('account-b'), isTrue);
+        expect(
+          await storage.countOperations(accountId: 'account-b'),
+          {for (final status in SyncOperationStatus.values) status: 1},
+        );
+        expect(await purge().purgeAccount('account-a'), 0);
+      });
+
+      test('a purged in-flight operation cannot be written back', () async {
+        if (storage is! SyncStorageAccountPurge) return;
+        await storage.insertOperation(
+          buildTestOperation(id: 'op-1', createdAt: t0),
+        );
+        final leased = (await storage.acquireLease(
+          operationId: 'op-1',
+          workerId: 'worker-1',
+          now: t0,
+          expiresAt: t0.add(const Duration(minutes: 1)),
+        ))!;
+
+        await purge().purgeAccount('account-a');
+
+        await expectLater(
+          storage.updateOperation(
+            leased.transitionTo(SyncOperationStatus.sending, at: t0),
+          ),
+          throwsA(isA<OperationNotFoundException>()),
+        );
+        expect(await storage.getOperation('op-1'), isNull);
+        expect(
+            await storage.recoverExpiredLeases(t0.add(const Duration(days: 1))),
+            0);
+      });
+
+      test('joins an enclosing transaction and rolls back with it', () async {
+        if (storage is! SyncStorageAccountPurge) return;
+        await seedAccount('account-a');
+
+        await expectLater(
+          storage.runInTransaction<void>(() async {
+            expect(await purge().purgeAccount('account-a'), isPositive);
+            expect(await hasState('account-a'), isFalse);
+            throw StateError('abort');
+          }),
+          throwsStateError,
+        );
+        expect(await hasState('account-a'), isTrue);
+
+        await storage.runInTransaction(
+          () => purge().purgeAccount('account-a'),
+        );
+        expect(await hasState('account-a'), isFalse);
+      });
+
+      test('rejects an empty account', () async {
+        if (storage is! SyncStorageAccountPurge) return;
+        expect(() => purge().purgeAccount(''), throwsArgumentError);
+      });
+    });
+
     group('id mappings', () {
       SyncIdMapping mapping(
         String localId,

@@ -220,3 +220,23 @@ abstract interface class SyncStorageCompaction {
     required int limit,
   });
 }
+
+/// An optional [SyncStorage] capability: deleting everything stored for one
+/// account.
+///
+/// Required by `SyncEngine.purgeAccount`. The base interface can delete
+/// operations and conflicts but not ID mappings or pull checkpoints, and a
+/// purge that kept the checkpoints would resume pulling where it left off:
+/// rows the application wiped would never be pulled again. Storages without
+/// this capability therefore cannot purge.
+abstract interface class SyncStorageAccountPurge {
+  /// Deletes everything stored for [accountId], atomically: its operations in
+  /// every status (including pending, in-flight, rejected and conflicted
+  /// ones), its conflicts, its ID mappings and its pull checkpoints. Returns
+  /// how many operations were deleted.
+  ///
+  /// Other accounts are untouched. Called inside
+  /// [SyncStorage.runInTransaction], the purge joins that transaction and is
+  /// rolled back with it. Throws an [ArgumentError] if [accountId] is empty.
+  Future<int> purgeAccount(String accountId);
+}

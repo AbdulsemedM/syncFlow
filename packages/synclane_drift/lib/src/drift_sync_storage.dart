@@ -25,14 +25,17 @@ import 'sync_lane_database.dart';
 /// });
 /// ```
 ///
-/// Either both rows are committed or neither is.
+/// Either both rows are committed or neither is. The same holds for
+/// `SyncEngine.purgeAccount`, which wipes an account's metadata in the same
+/// transaction as your own rows.
 ///
 /// ## Separate database
 ///
 /// [DriftSyncStorage.separate] stores metadata in a database of its own. This
 /// is simpler to wire up but cannot be atomic with your data: a crash between
 /// your write and `enqueue` can lose or orphan one of them.
-final class DriftSyncStorage implements SyncStorage, SyncStorageCompaction {
+final class DriftSyncStorage
+    implements SyncStorage, SyncStorageCompaction, SyncStorageAccountPurge {
   /// Stores SyncLane metadata in [database], typically the application's own
   /// database.
   ///
@@ -440,6 +443,32 @@ final class DriftSyncStorage implements SyncStorage, SyncStorageCompaction {
         updateKind: UpdateKind.delete,
       ),
     );
+  }
+
+  @override
+  Future<int> purgeAccount(String accountId) {
+    if (accountId.isEmpty) {
+      throw ArgumentError.value(accountId, 'accountId', 'must not be empty');
+    }
+    return _run(() => _db.transaction(() async {
+          final account = [Variable<String>(accountId)];
+          for (final table in [
+            conflictsTable,
+            idMappingsTable,
+            checkpointsTable
+          ]) {
+            await _db.customUpdate(
+              'DELETE FROM $table WHERE account_id = ?',
+              variables: account,
+              updateKind: UpdateKind.delete,
+            );
+          }
+          return _db.customUpdate(
+            'DELETE FROM $operationsTable WHERE account_id = ?',
+            variables: account,
+            updateKind: UpdateKind.delete,
+          );
+        }));
   }
 
   @override

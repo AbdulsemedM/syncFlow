@@ -97,8 +97,8 @@ class CustomersAdapter extends SyncEntityAdapter {
 
   @override
   Future<void> applyRemoteChanges(List<RemoteChange> changes) async {
-    // Upsert or delete rows. Skip changes with hasPendingLocalChanges:
-    // your own edit will be pushed.
+    // Upsert or delete rows of change.accountId. Skip changes with
+    // hasPendingLocalChanges: your own edit will be pushed.
   }
 
   @override
@@ -109,15 +109,45 @@ class CustomersAdapter extends SyncEntityAdapter {
   }
 
   @override
-  Future<void> prepareFullResync() async {/* mark rows stale */}
+  Future<void> prepareFullResyncFor(String accountId) async {
+    // Mark the account's rows stale.
+  }
 
   @override
-  Future<void> completeFullResync() async {/* delete rows still stale */}
+  Future<void> completeFullResyncFor(String accountId) async {
+    // Delete the account's rows still stale.
+  }
 }
 ```
 
 After re-keying, keep enqueuing under either ID: SyncLane treats the local and
 server IDs of one entity as the same entity.
+
+Every call says which account it is for: `RemoteChange.accountId`,
+`SyncAcknowledgement.accountId` and the resync hooks' `accountId`. When one
+device holds several accounts (say, several businesses), key your rows by it,
+and don't read the active account instead: it can change during a run. For
+example:
+
+```dart
+@override
+Future<void> applyRemoteChanges(List<RemoteChange> changes) async {
+  for (final change in changes) {
+    final row = db.products.businessId.equals(change.accountId!) &
+        db.products.id.equals(change.entityId);
+    if (change.type == RemoteChangeType.delete) {
+      await (db.delete(db.products)..where((_) => row)).go();
+    } else if (!change.hasPendingLocalChanges) {
+      await db.into(db.products).insertOnConflictUpdate(
+            Product.fromJson({...change.data!, 'businessId': change.accountId}),
+          );
+    }
+  }
+}
+```
+
+Adapters written for one account can keep overriding `prepareFullResync()` and
+`completeFullResync()`: the account-aware hooks call them by default.
 
 ## Delivery guarantees
 
@@ -145,6 +175,32 @@ SyncEngine(
   ),
 );
 ```
+
+## Removing an account's data
+
+`engine.purgeAccount(accountId)` deletes everything SyncLane stores for one
+account: its operations in every state, **unsent ones included**, its
+conflicts, its ID mappings and its pull checkpoints. Use it when the account's
+local data must go, for example when a device is removed from a business.
+Afterwards the account syncs as if for the first time: its next pull starts
+without a cursor.
+
+With a storage that shares your database (Drift), wipe your own rows in the
+same transaction, so either both go or neither does:
+
+```dart
+await database.transaction(() async {
+  await (database.delete(database.products)
+        ..where((p) => p.businessId.equals(businessId)))
+      .go();
+  await engine.purgeAccount(businessId);
+});
+```
+
+The account may be active or not, and a sync may be running: the purge never
+waits for it. A request already sent is not recalled, but its response is
+discarded and writes nothing, and the run stops early. Purging needs a storage
+implementing `SyncStorageAccountPurge` (Drift and in-memory storage do).
 
 ## More
 

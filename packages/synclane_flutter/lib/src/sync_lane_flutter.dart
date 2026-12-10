@@ -52,7 +52,8 @@ class SyncLaneFlutter {
 
   /// The queue your app enqueues through. When given, [status] counts are
   /// refreshed as soon as operations are enqueued, retried or cancelled;
-  /// otherwise only after each sync run (or a [refreshStatus] call).
+  /// otherwise only after each sync run (or a [refreshStatus] call). They are
+  /// refreshed after `engine.purgeAccount` either way.
   final OperationQueue? queue;
 
   /// Optional connectivity hints.
@@ -87,6 +88,7 @@ class SyncLaneFlutter {
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<SyncEvent>? _eventSubscription;
   StreamSubscription<SyncOperation>? _queueSubscription;
+  StreamSubscription<String>? _purgeSubscription;
   Timer? _refreshTimer;
   Timer? _debounceTimer;
   Timer? _periodicTimer;
@@ -120,6 +122,8 @@ class SyncLaneFlutter {
         connectivity?.onConnectivityChanged.listen(_handleConnectivity);
     _eventSubscription = engine.events.listen(_handleEvent);
     _queueSubscription = queue?.changes.listen((_) => _scheduleRefresh());
+    _purgeSubscription =
+        engine.purgedAccounts.listen((_) => _scheduleRefresh());
     _startPeriodic();
     unawaited(refreshStatus());
     if (syncOnStart) _schedule(SyncTrigger.startup);
@@ -160,6 +164,7 @@ class SyncLaneFlutter {
     unawaited(_connectivitySubscription?.cancel());
     unawaited(_eventSubscription?.cancel());
     unawaited(_queueSubscription?.cancel());
+    unawaited(_purgeSubscription?.cancel());
     if (_pausedByUs) engine.resume();
     _status.dispose();
   }

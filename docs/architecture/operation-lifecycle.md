@@ -18,7 +18,11 @@ cancelled        (terminal)
 ```
 
 Transitions are enforced by `SyncOperation.transitionTo`, which throws
-`InvalidStateTransitionException` for anything else. A test in
+`InvalidStateTransitionException` for anything else. Deletion is not a
+transition: finished operations are deleted after their retention period, and
+`SyncEngine.purgeAccount` deletes an account's operations in any state (see
+[execution engine](execution-engine.md#purging-an-account)). A worker whose
+operation was deleted gets `OperationNotFoundException` and drops its result. A test in
 `packages/synclane/test/operation_status_test.dart` pins the full 8×8 table.
 
 ### Refinements to the blueprint (§9.4)

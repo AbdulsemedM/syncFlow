@@ -51,6 +51,21 @@ This is simpler to wire up, but it **cannot be atomic** with your application
 data: a crash between your write and `enqueue` can lose one of them. Prefer
 the shared mode.
 
+### Removing an account
+
+`SyncEngine.purgeAccount` deletes an account's operations (unsent ones
+included), conflicts, ID mappings and checkpoints. In shared mode, delete your
+own rows in the same transaction:
+
+```dart
+await database.transaction(() async {
+  await (database.delete(database.products)
+        ..where((p) => p.businessId.equals(businessId)))
+      .go();
+  await engine.purgeAccount(businessId);
+});
+```
+
 ## Schema
 
 | Table | Purpose |

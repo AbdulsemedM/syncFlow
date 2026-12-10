@@ -63,6 +63,9 @@ final class ConflictCoordinator {
       await resolve(operationId, resolution);
     } on StaleOperationException {
       return false;
+    } on OperationNotFoundException {
+      // Deleted meanwhile, for example by a purge of its account.
+      return false;
     }
     return true;
   }
@@ -141,6 +144,7 @@ final class ConflictCoordinator {
     if (adapter != null && data != null) {
       await adapter.applyRemoteChanges([
         RemoteChange(
+          accountId: operation.accountId,
           entityName: operation.entityName,
           entityId: operation.entityId,
           type: RemoteChangeType.upsert,

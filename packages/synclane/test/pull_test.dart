@@ -269,6 +269,8 @@ void main() {
     await pumpEventQueue();
 
     expect(customers.fullResyncs, 1);
+    expect(customers.fullResyncAccounts, ['account-a']);
+    expect(customers.completedFullResyncAccounts, ['account-a']);
     expect(customers.rows.keys, ['c-1']);
     expect(customersFeed.requestedCursors, ['ancient', null]);
     expect(await checkpoint('customers'), 'fresh');
@@ -384,6 +386,112 @@ void main() {
       transport.requests.map((r) => r.accountId).toSet(),
       {'account-a', 'account-b'},
     );
+    expect(
+      customers.applied.map((c) => c.accountId),
+      ['account-a', 'account-b'],
+    );
+  });
+
+  test('every change carries its account, whatever the parser set', () async {
+    final parsed = <RemoteChange>[];
+    final adapter = InMemoryEntityAdapter();
+    final entities = SyncEntityRegistry([
+      SyncEntity(
+        name: 'customers',
+        endpoint: const RestEndpoint.crud('/customers'),
+        pull: PullEndpoint(
+          '/customers/changes',
+          // A custom parser that knows nothing about accounts, or gets the
+          // account wrong.
+          parse: (response, entityName) {
+            final page = parsePullPage(response, entityName);
+            parsed.addAll(page.changes);
+            return PullPage(
+              changes: [
+                page.changes.first,
+                page.changes.last.copyWith(accountId: 'from-the-parser'),
+              ],
+              nextCursor: page.nextCursor,
+              hasMore: page.hasMore,
+            );
+          },
+        ),
+        adapter: adapter,
+      ),
+    ]);
+    customersFeed.pages[null] = {
+      'changes': [upsert('c-1', 'Ada'), upsert('c-2', 'Grace')],
+      'nextCursor': 'p2',
+      'hasMore': false,
+    };
+    engine = SyncEngine(
+      storage: storage,
+      transport: transport,
+      requestBuilder:
+          RestRequestBuilder(entities: entities, storage: storage).build,
+      entities: entities,
+      activeAccount: () => 'account-b',
+      clock: clock,
+    );
+    await engine.initialize();
+
+    await engine.syncNow();
+
+    expect(parsed.map((c) => c.accountId), [null, null]);
+    expect(adapter.applied.map((c) => c.accountId), ['account-b', 'account-b']);
+    expect(adapter.applied.first.toString(), contains('account-b:'));
+  });
+
+  test('an adapter can keep the rows of each account apart', () async {
+    final adapter = _PerAccountAdapter();
+    final entities = SyncEntityRegistry([
+      SyncEntity(
+        name: 'customers',
+        endpoint: const RestEndpoint.crud('/customers'),
+        pull: const PullEndpoint('/customers/changes'),
+        adapter: adapter,
+      ),
+    ]);
+    engine = SyncEngine(
+      storage: storage,
+      transport: transport,
+      requestBuilder:
+          RestRequestBuilder(entities: entities, storage: storage).build,
+      entities: entities,
+      activeAccount: () => account,
+      clock: clock,
+    );
+    await engine.initialize();
+    customersFeed.pages[null] = {
+      'changes': [upsert('c-1', 'Ada')],
+      'nextCursor': 'p1',
+      'hasMore': false,
+    };
+    await engine.syncNow(); // account-a
+    account = 'account-b';
+    await engine.syncNow();
+    expect(adapter.rows.keys, [('account-a', 'c-1'), ('account-b', 'c-1')]);
+
+    // Account b's cursor expires and c-1 is gone from its full download.
+    customersFeed
+      ..expiredCursors.add('p1')
+      ..pages[null] = {
+        'changes': <Object?>[],
+        'nextCursor': 'p2',
+        'hasMore': false,
+      };
+    await engine.syncNow();
+
+    expect(adapter.rows.keys, [('account-a', 'c-1')]);
+  });
+
+  test('the account-aware resync hooks default to the old ones', () async {
+    final adapter = _SingleAccountAdapter();
+
+    await adapter.prepareFullResyncFor('account-a');
+    await adapter.completeFullResyncFor('account-a');
+
+    expect(adapter.calls, ['prepare', 'complete']);
   });
 
   test('pull can be disabled', () async {
@@ -473,4 +581,50 @@ void main() {
       }
     });
   });
+}
+
+/// Keeps rows per account, as an application with several accounts on one
+/// device must.
+final class _PerAccountAdapter extends SyncEntityAdapter {
+  final Map<(String, String), Map<String, Object?>> rows = {};
+  final Set<(String, String)> stale = {};
+
+  @override
+  Future<void> applyRemoteChanges(List<RemoteChange> changes) async {
+    for (final change in changes) {
+      final key = (change.accountId!, change.entityId);
+      stale.remove(key);
+      switch (change.type) {
+        case RemoteChangeType.upsert:
+          rows[key] = {...?change.data};
+        case RemoteChangeType.delete:
+          rows.remove(key);
+      }
+    }
+  }
+
+  @override
+  Future<void> prepareFullResyncFor(String accountId) async =>
+      stale.addAll(rows.keys.where((key) => key.$1 == accountId));
+
+  @override
+  Future<void> completeFullResyncFor(String accountId) async {
+    final gone = stale.where((key) => key.$1 == accountId).toList();
+    gone.forEach(rows.remove);
+    stale.removeAll(gone);
+  }
+}
+
+/// Written before the resync hooks took the account.
+final class _SingleAccountAdapter extends SyncEntityAdapter {
+  final List<String> calls = [];
+
+  @override
+  Future<void> applyRemoteChanges(List<RemoteChange> changes) async {}
+
+  @override
+  Future<void> prepareFullResync() async => calls.add('prepare');
+
+  @override
+  Future<void> completeFullResync() async => calls.add('complete');
 }

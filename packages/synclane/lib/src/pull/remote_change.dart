@@ -1,4 +1,5 @@
 import '../models/sync_response.dart';
+import 'sync_entity_adapter.dart';
 
 /// Kind of remote change.
 enum RemoteChangeType {
@@ -19,7 +20,17 @@ final class RemoteChange {
     Map<String, Object?>? data,
     this.version,
     this.hasPendingLocalChanges = false,
+    this.accountId,
   }) : data = data == null ? null : Map.unmodifiable(data);
+
+  /// The account the change belongs to: the account being pulled, or the
+  /// account of the operation whose conflict applied it.
+  ///
+  /// The engine sets it on every change it passes to a [SyncEntityAdapter],
+  /// replacing whatever a [PullPageParser] put there, so parsers need not
+  /// set it. `null` only on changes built outside the engine (by a parser, or
+  /// in tests).
+  final String? accountId;
 
   /// Entity type.
   final String entityName;
@@ -42,17 +53,25 @@ final class RemoteChange {
   final bool hasPendingLocalChanges;
 
   /// Returns a copy with [hasPendingLocalChanges] set.
-  RemoteChange withPendingLocalChanges(bool value) => RemoteChange(
+  RemoteChange withPendingLocalChanges(bool value) =>
+      copyWith(hasPendingLocalChanges: value);
+
+  /// Returns a copy with the given fields replaced.
+  RemoteChange copyWith({String? accountId, bool? hasPendingLocalChanges}) =>
+      RemoteChange(
+        accountId: accountId ?? this.accountId,
         entityName: entityName,
         entityId: entityId,
         type: type,
         data: data,
         version: version,
-        hasPendingLocalChanges: value,
+        hasPendingLocalChanges:
+            hasPendingLocalChanges ?? this.hasPendingLocalChanges,
       );
 
   @override
-  String toString() => 'RemoteChange(${type.name} $entityName/$entityId'
+  String toString() => 'RemoteChange(${type.name} '
+      '${accountId == null ? '' : '$accountId:'}$entityName/$entityId'
       '${version == null ? '' : ' @ $version'})';
 }
 

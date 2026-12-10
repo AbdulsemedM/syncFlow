@@ -48,7 +48,8 @@ Guarantees:
      waiting (`blocked`), or failed. A failed operation is rejected without
      being sent, which can cascade to its own dependents.
    - Deliver the rest with at most `maxConcurrentOperations` in flight.
-   - Before each operation, re-check the account, pause and close state.
+   - Before each operation, re-check the account, pause and close state, and
+     whether the account was purged.
 4. Pull remote changes, if the push phase wasn't interrupted (see
    [conflicts and pull](conflicts-and-pull.md)).
 5. Delete finished operations past their retention period (see
@@ -102,6 +103,43 @@ example from a background task.
   Others are cleaned up through `listOperations` and `deleteOperation`, for the
   active account.
 - **Opting out:** `finishedOperationRetention: null` keeps everything.
+
+## Purging an account
+
+`engine.purgeAccount(accountId)` deletes everything SyncLane stores for one
+account, in one storage transaction: its operations in every status (unsent,
+in flight, rejected and conflicted ones included), its conflicts, its ID
+mappings and its pull checkpoints. Other accounts are untouched. Afterwards the
+account is as if it had never synchronized: its next pull has no cursor.
+
+- **Atomic with the application's wipe.** Called inside a storage transaction,
+  the purge joins it. With Drift in shared mode, the application deletes its
+  own rows and calls `purgeAccount` inside one `database.transaction`.
+- **Never waits for a run,** so calling it inside a transaction cannot
+  deadlock with a run that needs the database. Instead, the engine counts
+  purges per account, and a run checks the count:
+  - A delivery in flight is not recalled (the server may apply it), but its
+    late result finds no operation: `updateOperation` throws
+    `OperationNotFoundException`, the result is dropped as `OperationLeaseLost`
+    and nothing else is written. The acknowledgement's ID mapping, follow-up
+    rebasing and adapter call share the operation's transaction, so they roll
+    back with it.
+  - A pull checks the count inside each page's transaction, before applying
+    anything. Storage transactions do not interleave, so a page is either
+    committed before the purge (and deleted by it) or not applied at all. The
+    pull stops quietly; it is not a failure.
+  - The run starts no new delivery or pull and ends with
+    `SyncRunStopReason.accountChanged`.
+- **Storage support:** purging needs `SyncStorageAccountPurge` (the Drift and
+  in-memory storages implement it) and throws an `UnsupportedError` without
+  it. There is deliberately no fallback through the base interface: it can
+  delete operations and conflicts but not ID mappings or checkpoints, and a
+  purge that kept the checkpoints would resume pulling where it stopped, so
+  the rows the application wiped would never come back.
+- **One engine.** Only the calling engine's runs are guarded; stop any other
+  engine on the same storage (such as one in a background isolate) first.
+- `engine.purgedAccounts` reports each purge, so pending counts can be
+  refreshed (`SyncLaneFlutter` does).
 
 ## Known limitations
 
