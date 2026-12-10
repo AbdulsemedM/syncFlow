@@ -1,3 +1,10 @@
+## 1.2.0
+
+- `syncNow()` and the connectivity-restored trigger send operations that
+  were waiting for a retry after a failed connection, rather than leaving
+  them until their backoff ends (`SyncEngine.syncNow(retryNow: true)`).
+  Requires `synclane` 1.3.0.
+
 ## 1.1.0
 
 - Status counts are refreshed as soon as `SyncEngine.purgeAccount` deletes an

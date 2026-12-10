@@ -269,6 +269,86 @@ void main() {
       );
     });
 
+    test('retryNow sends a retry that waits for the network at once', () async {
+      final operation = await enqueue('c-1');
+      transport.enqueueFailure(
+        const SyncTransportException(
+          'No route to host.',
+          category: SyncErrorCategory.network,
+        ),
+      );
+      await engine.syncNow();
+
+      // Without retryNow, the backoff holds it back.
+      expect((await engine.syncNow()).acknowledged, 0);
+      expect(transport.requests, hasLength(1));
+
+      final result = await engine.syncNow(retryNow: true);
+      expect(result.acknowledged, 1);
+      expect(
+        (await stored(operation)).status,
+        SyncOperationStatus.acknowledged,
+      );
+      expect(
+        transport.requests.map((r) => r.idempotencyKey).toSet(),
+        hasLength(1),
+        reason: 'the same key',
+      );
+    });
+
+    test('retryNow keeps the delay the server asked for', () async {
+      final unavailable = await enqueue('c-1');
+      final timedOut = await enqueue('c-2');
+      transport
+        ..enqueueStatus(503, headers: {'retry-after': '120'})
+        ..enqueueFailure(
+          const SyncTransportException(
+            'Timed out.',
+            category: SyncErrorCategory.timeout,
+          ),
+        );
+      await engine.syncNow();
+
+      final result = await engine.syncNow(retryNow: true);
+
+      expect(result.acknowledged, 1);
+      expect(
+        (await stored(unavailable)).status,
+        SyncOperationStatus.retryScheduled,
+      );
+      expect(
+        (await stored(timedOut)).status,
+        SyncOperationStatus.acknowledged,
+      );
+    });
+
+    test('retryNow joins a run already scheduled', () async {
+      await enqueue('c-1');
+      transport.enqueueFailure(
+        const SyncTransportException(
+          'No route to host.',
+          category: SyncErrorCategory.network,
+        ),
+      );
+      await engine.syncNow();
+      final gate = Completer<void>();
+      await enqueue('c-2');
+      transport.enqueueHandler((_) async {
+        await gate.future;
+        return SyncResponse(statusCode: 200);
+      });
+      final running = engine.syncNow();
+      await Future<void>.delayed(Duration.zero);
+
+      final queued = engine.syncNow();
+      final retrying = engine.syncNow(retryNow: true);
+      expect(identical(queued, retrying), isTrue);
+      gate.complete();
+      await running;
+
+      expect((await retrying).acknowledged, 1);
+    });
+
     test('retries unexpected transport exceptions as unknown', () async {
       final operation = await enqueue('c-1');
       transport.enqueueHandler((_) => throw const FormatException('boom'));
