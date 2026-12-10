@@ -86,6 +86,13 @@ replaces the computed delay (no jitter), capped at `maxRetryAfter`.
 `maxAttempts` defaults to unlimited, because offline-first devices may be
 offline for days.
 
+`syncNow(retryNow: true)` makes the active account's retries that failed
+without a response (`network` or `timeout`, no HTTP status) due at once: they
+were only waiting for the network, so a sync the user asked for, or one started
+when the connection returns, sends them without waiting out the backoff.
+Retries the server asked to delay (a 429 or 5xx status, `Retry-After`) keep
+their time.
+
 ## Housekeeping
 
 Finished operations (`acknowledged` or `cancelled`) are deleted once their last

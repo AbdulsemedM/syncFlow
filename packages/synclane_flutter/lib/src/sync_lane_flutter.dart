@@ -94,6 +94,7 @@ class SyncLaneFlutter {
   Timer? _periodicTimer;
   Timer? _retryTimer;
   SyncTrigger? _pendingTrigger;
+  bool _pendingRetryNow = false;
   DateTime? _nextRetryAt;
   bool _foreground = true;
   bool _pausedByUs = false;
@@ -130,10 +131,12 @@ class SyncLaneFlutter {
   }
 
   /// Runs a synchronization now, bypassing debounce and connectivity hints.
+  /// Operations waiting to be retried after a failed connection are sent now
+  /// too (`SyncEngine.syncNow(retryNow: true)`).
   ///
   /// Returns the run result, or `null` if the engine was closed. Unexpected
   /// errors are recorded in [SyncStatus.lastError] and rethrown.
-  Future<SyncRunResult?> syncNow() => _run(SyncTrigger.manual);
+  Future<SyncRunResult?> syncNow() => _run(SyncTrigger.manual, retryNow: true);
 
   // Merges a burst of queue changes into one count query.
   void _scheduleRefresh() {
@@ -175,11 +178,16 @@ class SyncLaneFlutter {
     if (_disposed) return;
     if (skipWhenOffline && _status.value.isOnline == false) return;
     _pendingTrigger ??= trigger;
+    // The connection is back: retries that waited for it need not wait more.
+    _pendingRetryNow |= trigger == SyncTrigger.connectivityRestored;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, () {
       final pending = _pendingTrigger ?? trigger;
+      final retryNow = _pendingRetryNow;
       _pendingTrigger = null;
-      unawaited(_run(pending).catchError((Object _) => null));
+      _pendingRetryNow = false;
+      unawaited(
+          _run(pending, retryNow: retryNow).catchError((Object _) => null));
     });
   }
 
@@ -200,6 +208,7 @@ class SyncLaneFlutter {
     _retryTimer?.cancel();
     _debounceTimer?.cancel();
     _pendingTrigger = null;
+    _pendingRetryNow = false;
     if (pauseWhenBackgrounded && !engine.isPaused) {
       engine.pause();
       _pausedByUs = true;
@@ -250,14 +259,15 @@ class SyncLaneFlutter {
 
   // --- runs ------------------------------------------------------------------
 
-  Future<SyncRunResult?> _run(SyncTrigger trigger) async {
+  Future<SyncRunResult?> _run(SyncTrigger trigger,
+      {bool retryNow = false}) async {
     _ensureNotDisposed();
     _running++;
     _status.value =
         _status.value.copyWith(isSyncing: true, lastTrigger: trigger);
     _nextRetryAt = null;
     try {
-      final result = await engine.syncNow();
+      final result = await engine.syncNow(retryNow: retryNow);
       if (!_disposed) {
         _status.value = _status.value.copyWith(
           lastResult: result,

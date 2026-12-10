@@ -211,6 +211,52 @@ void main() {
   });
 
   group('retries', () {
+    testWidgets('a manual sync sends retries that wait for the network',
+        (tester) async {
+      await setUpEngine();
+      await enqueue('c-1');
+      transport.enqueueFailure(
+        const SyncTransportException(
+          'No route to host.',
+          category: SyncErrorCategory.network,
+        ),
+      );
+      final sync = create(syncOnStart: false)..start();
+      await sync.syncNow();
+      expect(sync.status.value.pendingOperations, 1);
+
+      final result = await sync.syncNow();
+
+      expect(result!.acknowledged, 1);
+      expect(sync.status.value.pendingOperations, 0);
+      await cleanUp();
+    });
+
+    testWidgets('the connection coming back sends retries that waited for it',
+        (tester) async {
+      await setUpEngine();
+      await enqueue('c-1');
+      transport.enqueueFailure(
+        const SyncTransportException(
+          'No route to host.',
+          category: SyncErrorCategory.network,
+        ),
+      );
+      final sync = create(syncOnStart: false, withConnectivity: true)..start();
+      await sync.syncNow();
+      connectivity.add(false);
+      await tester.pump();
+
+      connectivity.add(true);
+      await tester.pump(debounce);
+      await tester.pumpAndSettle();
+
+      expect(transport.requests, hasLength(2));
+      expect(sync.status.value.lastTrigger, SyncTrigger.connectivityRestored);
+      expect(sync.status.value.pendingOperations, 0);
+      await cleanUp();
+    });
+
     testWidgets('wakes up when a scheduled retry is due', (tester) async {
       await setUpEngine();
       await enqueue('c-1');

@@ -1,3 +1,13 @@
+## 1.3.0
+
+- `SyncEngine.syncNow(retryNow: true)`: operations waiting for a retry
+  because no response arrived (a network or timeout failure) are due at once,
+  instead of when their backoff ends. Before, a sync the user asked for, or
+  one started when the connection returned, sent nothing that was waiting for
+  its backoff, which grows to 5 minutes by default. Retries the server asked
+  to delay (an HTTP status such as 429 or 503, or `Retry-After`) keep their
+  time. Callers sharing a scheduled run share the request.
+
 ## 1.2.0
 
 - `SyncEngine.purgeAccount(accountId)` deletes everything SyncLane stores for

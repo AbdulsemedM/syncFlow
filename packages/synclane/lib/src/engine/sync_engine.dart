@@ -198,6 +198,7 @@ final class SyncEngine {
   bool _initialized = false;
   bool _closed = false;
   bool _paused = false;
+  bool _retryNow = false;
   Future<SyncRunResult>? _activeRun;
   Future<SyncRunResult>? _queuedRun;
 
@@ -247,11 +248,20 @@ final class SyncEngine {
   /// If a run is already in progress, another run is scheduled to start when
   /// it finishes, and that run's result is returned. Concurrent callers share
   /// the scheduled run.
-  Future<SyncRunResult> syncNow() {
+  ///
+  /// With [retryNow], operations of the active account that wait for a retry
+  /// because no response arrived (a network or timeout failure) are due at
+  /// once instead of when their backoff ends. Pass it when the user asks to
+  /// sync, or when the connection returns: those retries were only waiting
+  /// for the network. Retries the server asked to delay (an HTTP status such
+  /// as 429 or 503, or `Retry-After`) keep their time.
+  Future<SyncRunResult> syncNow({bool retryNow = false}) {
     _ensureOpen();
     if (!_initialized) {
       throw StateError('SyncEngine.initialize() must be called first.');
     }
+    // Read by the next run to start, which every caller below shares.
+    if (retryNow) _retryNow = true;
     if (_queuedRun case final queued?) return queued;
     final active = _activeRun;
     if (active == null) return _startRun();
@@ -457,6 +467,10 @@ final class SyncEngine {
 
     _emit(SyncRunStarted(accountId: accountId, at: startedAt));
     await _recoverLeases();
+    if (_retryNow) {
+      _retryNow = false;
+      await _makeConnectionRetriesDue(accountId);
+    }
 
     final tally = <ExecutionResult, int>{};
     final stats = _RunStats();
@@ -713,6 +727,41 @@ final class SyncEngine {
       return SyncRunStopReason.authenticationRequired;
     }
     return null;
+  }
+
+  // Makes [accountId]'s retries that failed without a response due now.
+  Future<void> _makeConnectionRetriesDue(String accountId) async {
+    final now = _clock.now();
+    var offset = 0;
+    while (true) {
+      final waiting = await _storage.listOperations(
+        accountId: accountId,
+        limit: _config.batchSize,
+        offset: offset,
+        statuses: {SyncOperationStatus.retryScheduled},
+      );
+      for (final operation in waiting) {
+        final error = operation.lastError;
+        final noResponse = error != null &&
+            error.httpStatus == null &&
+            (error.category == SyncErrorCategory.network ||
+                error.category == SyncErrorCategory.timeout);
+        final due = operation.nextAttemptAt;
+        if (!noResponse || due == null || !due.isAfter(now)) continue;
+        try {
+          await _storage.updateOperation(
+            operation.copyWith(nextAttemptAt: now),
+          );
+        } on StaleOperationException {
+          // Changed meanwhile (claimed, cancelled): it no longer waits.
+        } on OperationNotFoundException {
+          // Deleted meanwhile.
+        }
+      }
+      // Updating keeps the status, so the next page starts after this one.
+      if (waiting.length < _config.batchSize) return;
+      offset += waiting.length;
+    }
   }
 
   Future<void> _recoverLeases() async {

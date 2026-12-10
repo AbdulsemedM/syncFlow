@@ -52,6 +52,9 @@ The example uses `connectivity_plus`, but any `Stream<bool>` works.
   each other collapse into a single run.
 - **Offline:** automatic triggers are skipped while the connectivity source
   says offline (`skipWhenOffline`). `syncNow()` always runs.
+- **Back online:** `syncNow()` and `connectivityRestored` also send what was
+  waiting for a retry after a failed connection, without waiting out its
+  backoff (`SyncEngine.syncNow(retryNow: true)`).
 - **Connectivity is only a hint:** the engine handles unreachable servers
   safely either way.
 - **Retries:** without the `retryDue` wake-up, a failed delivery would wait
