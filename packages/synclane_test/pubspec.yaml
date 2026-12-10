@@ -5,6 +5,12 @@ description: >-
 version: 1.1.0
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_test
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
+topics:
+  - offline-first
+  - sync
+  - testing
+  - mock
+  - fake
 
 environment:
   sdk: ^3.6.0

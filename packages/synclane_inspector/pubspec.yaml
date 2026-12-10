@@ -5,6 +5,12 @@ description: >-
 version: 1.0.1
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_inspector
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
+topics:
+  - offline-first
+  - sync
+  - debugging
+  - diagnostics
+  - devtools
 
 environment:
   sdk: ^3.6.0

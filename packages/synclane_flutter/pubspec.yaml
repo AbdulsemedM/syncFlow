@@ -5,6 +5,12 @@ description: >-
 version: 1.0.0
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane_flutter
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
+topics:
+  - offline-first
+  - sync
+  - flutter
+  - connectivity
+  - lifecycle
 
 environment:
   sdk: ^3.6.0

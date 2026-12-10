@@ -6,6 +6,12 @@ description: >-
 version: 1.1.0
 repository: https://github.com/AbdulsemedM/synclane/tree/main/packages/synclane
 issue_tracker: https://github.com/AbdulsemedM/synclane/issues
+topics:
+  - offline-first
+  - sync
+  - outbox
+  - conflict-resolution
+  - rest
 
 environment:
   sdk: ^3.6.0
